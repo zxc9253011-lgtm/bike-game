@@ -1,16 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, ScanLine } from "lucide-react";
 import type { HandLandmarker } from "@mediapipe/tasks-vision";
-import { PalmCircle } from "../lib/swimming";
+import { PalmCircle, type SwimHand, type SwimPair } from "../lib/swimming";
 
-export type SwimTracking = [boolean, boolean];
+export type SwimTracking = SwimPair<boolean>;
+export type SwimActions = SwimPair<SwimHand | null>;
+const hands = ["left", "right"] as const;
+const handNames: Record<SwimHand, string> = { left: "左手", right: "右手" };
 const players = [0, 1] as const;
 const colors = ["#d4ee94", "#91ddff"];
 const looking = ["等候手掌", "等候手掌"] as const;
 const opening = "正在開啟攝影機…";
+const ready = "玩家 1 站左側，玩家 2 站右側。可先畫圈試試。";
 
 export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
-  onFrame: (visible: SwimTracking, strokes: SwimTracking) => void;
+  onFrame: (visible: SwimTracking, strokes: SwimActions) => void;
   onUnavailable: () => void;
   gestureEpoch: { current: number };
 }) {
@@ -28,7 +32,8 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
     const overlay = canvas.getContext("2d")!;
     const crops = players.map(() => document.createElement("canvas"));
     const contexts = crops.map((crop) => crop.getContext("2d")!);
-    const circles = players.map(() => new PalmCircle());
+    const circles = players.map(() => ({ left: new PalmCircle(), right: new PalmCircle() }));
+    const lastStroke: SwimActions = [null, null];
     const flashUntil = [-Infinity, -Infinity];
     const models: HandLandmarker[] = [];
     let active = true;
@@ -71,12 +76,12 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
       lastFrame = now;
       lastVideoTime = view.currentTime;
       if (epoch !== gestureEpoch.current) {
-        circles.forEach((circle) => circle.reset());
+        circles.forEach((circles) => hands.forEach((hand) => circles[hand].reset()));
         flashUntil.fill(-Infinity);
         epoch = gestureEpoch.current;
       }
       const visible: SwimTracking = [false, false];
-      const strokes: SwimTracking = [false, false];
+      const strokes: SwimActions = [null, null];
       const labels: [string, string] = [...looking];
       const sourceWidth = view.videoWidth / 2;
       const sourceHeight = view.videoHeight;
@@ -94,57 +99,67 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
         for (const player of players) {
           const crop = crops[player];
           const context = contexts[player];
-          const circle = circles[player];
+          const playerCircles = circles[player];
           if (crop.width !== width || crop.height !== height) {
             crop.width = width;
             crop.height = height;
-            circle.reset();
+            hands.forEach((hand) => playerCircles[hand].reset());
           }
           context.setTransform(-1, 0, 0, 1, width, 0);
           context.drawImage(view, (1 - player) * sourceWidth, 0, sourceWidth, sourceHeight, 0, 0, width, height);
-          const hand = models[player].detectForVideo(crop, now).landmarks[0];
-          if (hand) {
+          const result = models[player].detectForVideo(crop, now);
+          const tracked = new Set<SwimHand>();
+          result.landmarks.forEach((hand, index) => {
+            // MediaPipe handedness is defined for a mirrored selfie image.
+            const category = result.handedness[index]?.[0];
+            const side = category?.categoryName === "Left" ? "left"
+              : category?.categoryName === "Right" ? "right" : null;
+            if (!side || !category || category.score < 0.62) return;
             const palm = [hand[0], hand[5], hand[9], hand[13], hand[17]];
             const x = palm.reduce((sum, point) => sum + point.x, 0) / palm.length;
             const y = palm.reduce((sum, point) => sum + point.y, 0) / palm.length;
             const size = Math.hypot((hand[0].x - hand[9].x) * width, (hand[0].y - hand[9].y) * height);
-            if (size >= Math.max(5, height * 0.017) && x > 0.035 && x < 0.965 && y > 0.035 && y < 0.965) {
-              visible[player] = true;
-              strokes[player] = circle.update({ x: x * width, y: y * height, hand: size, time: now });
-              if (strokes[player]) flashUntil[player] = now + 720;
-            }
-          }
-          const tracked = visible[player];
-          visible[player] = tracked || !circle.missing(now);
-          if (!visible[player]) continue;
-          const complete = flashUntil[player] > now;
-          labels[player] = complete ? "畫圈完成" : tracked ? "手掌已入鏡" : "正在重新定位";
-          // Render the same path used by the recognizer so players can see which motion it receives.
-          const path = circle.path.filter((point) => now - point.time <= 1400);
-          const point = path.at(-1);
-          if (!point) continue;
-          const offset = player * width;
-          overlay.globalAlpha = tracked ? 1 : 0.38;
-          overlay.strokeStyle = colors[player];
-          overlay.fillStyle = colors[player];
-          overlay.lineWidth = Math.max(2, height / 110);
-          overlay.lineCap = "round";
-          overlay.lineJoin = "round";
-          overlay.beginPath();
-          path.forEach((sample, index) => {
-            if (index === 0) overlay.moveTo(offset + sample.x, sample.y);
-            else overlay.lineTo(offset + sample.x, sample.y);
+            if (size < Math.max(5, height * 0.017) || x <= 0.035 || x >= 0.965 || y <= 0.035 || y >= 0.965) return;
+            tracked.add(side);
+            if (playerCircles[side].update({ x: x * width, y: y * height, hand: size, time: now })) strokes[player] = side;
           });
-          overlay.stroke();
-          overlay.beginPath();
-          overlay.arc(offset + point.x, point.y, Math.max(3.5, height / 80), 0, Math.PI * 2);
-          overlay.fill();
-          if (complete) {
-            overlay.beginPath();
-            overlay.arc(offset + point.x, point.y, height * 0.034, 0, Math.PI * 2);
-            overlay.stroke();
+          if (strokes[player]) {
+            flashUntil[player] = now + 720;
+            lastStroke[player] = strokes[player];
           }
-          overlay.globalAlpha = 1;
+          const live = hands.filter((side) => tracked.has(side) || !playerCircles[side].missing(now));
+          visible[player] = live.length > 0;
+          const complete = flashUntil[player] > now ? lastStroke[player] : null;
+          if (complete) labels[player] = `${handNames[complete]}畫圈完成`;
+          else if (tracked.size) labels[player] = `${[...tracked].map((side) => handNames[side]).join("、")}入鏡`;
+          else if (visible[player]) labels[player] = "正在重新定位";
+          for (const side of live) {
+            const path = playerCircles[side].path.filter((point) => now - point.time <= 1400);
+            const point = path.at(-1);
+            if (!point) continue;
+            const offset = player * width;
+            overlay.globalAlpha = tracked.has(side) ? 1 : 0.38;
+            overlay.strokeStyle = colors[player];
+            overlay.fillStyle = colors[player];
+            overlay.lineWidth = Math.max(2, height / 110);
+            overlay.lineCap = "round";
+            overlay.lineJoin = "round";
+            overlay.beginPath();
+            path.forEach((sample, index) => {
+              if (index === 0) overlay.moveTo(offset + sample.x, sample.y);
+              else overlay.lineTo(offset + sample.x, sample.y);
+            });
+            overlay.stroke();
+            overlay.beginPath();
+            overlay.arc(offset + point.x, point.y, Math.max(3.5, height / 80), 0, Math.PI * 2);
+            overlay.fill();
+            if (complete === side) {
+              overlay.beginPath();
+              overlay.arc(offset + point.x, point.y, height * 0.034, 0, Math.PI * 2);
+              overlay.stroke();
+            }
+            overlay.globalAlpha = 1;
+          }
         }
         if (labels[0] !== previousFeedback[0] || labels[1] !== previousFeedback[1]) {
           previousFeedback = labels;
@@ -188,7 +203,7 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
           }
           models[player] = model;
         }
-        setStatus("玩家 1 站左側，玩家 2 站右側。可先畫圈試試。");
+        setStatus(ready);
         frame = requestAnimationFrame(scan);
       } catch {
         fail("手掌辨識載入失敗，請檢查網路連線後重試。");
@@ -208,13 +223,13 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
         {players.map((player) => (
           <div key={player} className="swim-camera-side">
             <span>玩家 {player + 1}</span>
-            <strong data-complete={feedback[player] === "畫圈完成"}>
+            <strong data-complete={feedback[player].endsWith("畫圈完成")}>
               <ScanLine size={14} aria-hidden="true" /> {feedback[player]}
             </strong>
           </div>
         ))}
       </div>
-      <p role="status">{status}</p>
+      <p role="status" className={status === ready ? "swim-camera-ready" : undefined}>{status}</p>
       {failed && <button onClick={() => {
         setFailed(false);
         setStatus(opening);

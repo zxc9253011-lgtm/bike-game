@@ -1,7 +1,44 @@
 type Sample = { x: number; y: number; time: number; hand: number };
 const distance = (a: Sample, b: Sample) => Math.hypot(a.x - b.x, a.y - b.y);
 
-export const POOL_METERS = 25;
+export const POOL_METERS = 50;
+export const SWIM_LANES = [0, 1, 2] as const;
+export const SWIM_LANE_NAMES = ["左道", "中道", "右道"] as const;
+export type SwimLane = (typeof SWIM_LANES)[number];
+export type SwimHand = "left" | "right";
+export type SwimPair<T> = [T, T];
+
+export const SWIM_WALLS: { meters: number; lanes: readonly SwimLane[] }[] = [
+  { meters: 12, lanes: [0, 2] },
+  { meters: 24.5, lanes: [1] },
+  { meters: 37, lanes: [0, 1] },
+  { meters: 47, lanes: [1, 2] },
+];
+
+export type SwimRacer = {
+  meters: number;
+  lane: SwimLane;
+  strokes: number;
+  blocked: boolean;
+};
+
+export function createSwimRacers(): SwimPair<SwimRacer> {
+  return [
+    { meters: 0, lane: 0, strokes: 0, blocked: false },
+    { meters: 0, lane: 2, strokes: 0, blocked: false },
+  ];
+}
+
+export function swimStroke(racer: SwimRacer, hand: SwimHand): SwimRacer {
+  if (racer.meters >= POOL_METERS) return racer;
+  const nextLane = racer.lane + (hand === "left" ? -1 : 1);
+  const lane = SWIM_LANES[nextLane] ?? racer.lane;
+  const meters = Math.min(POOL_METERS, racer.meters + STROKE_METERS);
+  const blocked = SWIM_WALLS.some((wall) =>
+    wall.meters > racer.meters && wall.meters <= meters && wall.lanes.includes(lane),
+  );
+  return { meters: blocked ? racer.meters : meters, lane, strokes: racer.strokes + 1, blocked };
+}
 export const STROKE_METERS = 2.5;
 export const PALM_GAP_MS = 450;
 

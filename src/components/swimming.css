@@ -92,15 +92,6 @@
   font-size: .875rem;
   font-weight: 650;
 }
-.swim-workspace {
-  display: grid;
-  gap: 14px;
-  min-width: 0;
-}
-.swim-workspace.with-camera {
-  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
-  align-items: start;
-}
 .swim-camera {
   min-width: 0;
   padding: 14px;
@@ -214,11 +205,79 @@
 .swim-result:empty { display: none; }
 .swim-instructions { margin-top: 0; }
 
-@media (max-width: 760px) {
-  .swim-workspace.with-camera { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 510px) {
   .swim-header h1 { order: -1; flex-basis: 100%; }
   .swim-game button { font-size: .875rem; padding-inline: 9px; }
   .swim-lane button { gap: 4px; }
+}
+
+.swim-header-actions, .swim-paddles {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.swim-pool .swim-camera {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: min(37%, 310px);
+  padding: 7px;
+  border-color: #c3e4e873;
+  border-radius: 12px;
+  color: #effafa;
+  background: #123638ee;
+  box-shadow: 0 3px 14px #092f4350;
+}
+.swim-pool .swim-camera h2 {
+  gap: 5px;
+  margin-bottom: 5px;
+  font-size: .875rem;
+}
+.swim-pool .swim-camera p { color: #e6f4f4; margin-top: 5px; }
+.swim-pool .swim-camera-ready {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.swim-pool .swim-camera-frame { max-height: 164px; }
+.swim-pool .swim-camera-side { padding: 5px; }
+.swim-pool .swim-camera-side span,
+.swim-pool .swim-camera-side strong { font-size: .75rem; padding-inline: 4px; }
+.swim-blocked { margin: 0; color: #8d411c; font-size: .875rem; }
+.swim-game:fullscreen, .swim-game.swim-expanded {
+  display: grid;
+  grid-template-rows: auto minmax(min-content, 1fr);
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: clamp(8px, 1.4vw, 20px);
+  overflow: auto;
+  background: #edf5ef;
+}
+.swim-game.swim-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+.swim-game:fullscreen .swim-header, .swim-expanded .swim-header { margin-bottom: 8px; }
+.swim-game:fullscreen .swim-card, .swim-expanded .swim-card {
+  grid-template-rows: minmax(200px, 1fr) auto;
+  padding: 8px;
+  gap: 8px;
+}
+.swim-game:fullscreen .swim-scene, .swim-expanded .swim-scene { height: 100%; min-height: 200px; }
+.swim-game:fullscreen .swim-race-panel, .swim-expanded .swim-race-panel { gap: 7px; }
+.swim-game:fullscreen .swim-lane, .swim-expanded .swim-lane { padding: 8px; gap: 5px; }
+
+@media (max-width: 660px) {
+  .swim-pool .swim-camera { top: 6px; right: 6px; width: min(55%, 240px); }
+  .swim-pool-label { left: 6px; top: 6px; padding: 4px 6px; font-size: .75rem; }
+  .swim-camera-side strong svg { display: none; }
+}
+@media (max-width: 370px) {
+  .swim-camera-side strong { display: none; }
+  .swim-pool .swim-camera h2 { font-size: .75rem; }
 }
