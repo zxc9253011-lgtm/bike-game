@@ -211,7 +211,7 @@
   .swim-lane button { gap: 4px; }
 }
 
-.swim-header-actions, .swim-paddles {
+.swim-header-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -246,7 +246,23 @@
 .swim-pool .swim-camera-side { padding: 5px; }
 .swim-pool .swim-camera-side span,
 .swim-pool .swim-camera-side strong { font-size: .75rem; padding-inline: 4px; }
-.swim-blocked { margin: 0; color: #8d411c; font-size: .875rem; }
+.swim-distance-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 650;
+}
+.swim-distance-select select {
+  min-height: 44px;
+  padding: 8px 9px;
+  border: 1px solid #b5cdc7;
+  border-radius: 10px;
+  background: white;
+  color: var(--swim-ink);
+  font: inherit;
+}
+.swim-distance-select select:disabled { opacity: .62; }
+.swim-distance-select select:focus-visible { outline: 3px solid #238b91; outline-offset: 3px; }
 .swim-game:fullscreen, .swim-game.swim-expanded {
   display: grid;
   grid-template-rows: auto minmax(min-content, 1fr);

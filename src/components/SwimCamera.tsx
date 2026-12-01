@@ -4,7 +4,7 @@ import type { HandLandmarker } from "@mediapipe/tasks-vision";
 import { PalmCircle, type SwimHand, type SwimPair } from "../lib/swimming";
 
 export type SwimTracking = SwimPair<boolean>;
-export type SwimActions = SwimPair<SwimHand | null>;
+type HandStrokes = SwimPair<SwimHand | null>;
 const hands = ["left", "right"] as const;
 const handNames: Record<SwimHand, string> = { left: "左手", right: "右手" };
 const players = [0, 1] as const;
@@ -14,7 +14,7 @@ const opening = "正在開啟攝影機…";
 const ready = "玩家 1 站左側，玩家 2 站右側。可先畫圈試試。";
 
 export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
-  onFrame: (visible: SwimTracking, strokes: SwimActions) => void;
+  onFrame: (visible: SwimTracking, strokes: SwimTracking) => void;
   onUnavailable: () => void;
   gestureEpoch: { current: number };
 }) {
@@ -33,7 +33,7 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
     const crops = players.map(() => document.createElement("canvas"));
     const contexts = crops.map((crop) => crop.getContext("2d")!);
     const circles = players.map(() => ({ left: new PalmCircle(), right: new PalmCircle() }));
-    const lastStroke: SwimActions = [null, null];
+    const lastStroke: HandStrokes = [null, null];
     const flashUntil = [-Infinity, -Infinity];
     const models: HandLandmarker[] = [];
     let active = true;
@@ -81,7 +81,7 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
         epoch = gestureEpoch.current;
       }
       const visible: SwimTracking = [false, false];
-      const strokes: SwimActions = [null, null];
+      const strokes: HandStrokes = [null, null];
       const labels: [string, string] = [...looking];
       const sourceWidth = view.videoWidth / 2;
       const sourceHeight = view.videoHeight;
@@ -165,7 +165,7 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
           previousFeedback = labels;
           setFeedback(labels);
         }
-        onFrame(visible, strokes);
+        onFrame(visible, [strokes[0] !== null, strokes[1] !== null]);
       } catch {
         fail("手掌辨識已中斷，請重試攝影機。");
       }
