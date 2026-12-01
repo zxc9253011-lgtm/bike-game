@@ -39,6 +39,7 @@ import {
 } from "lucide-react";
 import RideScene from "./components/RideScene";
 import BoxingGame from "./components/BoxingGame";
+import SwimGame from "./components/SwimGame";
 import PoseCamera, { type PlayerAnalysis } from "./components/PoseCamera";
 import GameSetup from "./components/GameSetup";
 import RaceHud from "./components/RaceHud";
@@ -188,7 +189,8 @@ export default function App() {
   const [saved, setSaved] = useState(false);
   const [toast, setToast] = useState("");
   const sceneRef = useRef<HTMLDivElement>(null);
-  const returnExercise = useRef<Exclude<ExerciseMode, "boxing">>("seated");
+  const returnExercise =
+    useRef<Exclude<ExerciseMode, "boxing" | "swimming">>("seated");
   const audioRef = useRef<AudioContext | null>(null);
   const gainRef = useRef<GainNode | null>(null);
   const selected = routes.find((r) => r.id === route)!;
@@ -240,6 +242,7 @@ export default function App() {
     if (
       mode === "camera" &&
       exerciseMode !== "boxing" &&
+      exerciseMode !== "swimming" &&
       !document.fullscreenElement
     )
       sceneRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
@@ -569,17 +572,22 @@ export default function App() {
     exerciseMode,
     onExerciseModeChange: (value: ExerciseMode) => {
       if (value === exerciseMode) return;
-      if (value === "boxing" && exerciseMode !== "boxing")
+      if (
+        (value === "boxing" || value === "swimming") &&
+        exerciseMode !== "boxing" && exerciseMode !== "swimming"
+      )
         returnExercise.current = exerciseMode;
       changeSetup(
         () => setExerciseMode(value),
-        value === "boxing"
-          ? "雙人拳擊：面向鏡頭出拳，雙手交叉在胸前防守。"
-          : value === "running"
-            ? "已切換原地踏步跑步；輕鬆左右交替踏步就能前進，不必抬高膝蓋。"
-            : value === "standing"
-              ? "已切換站姿高抬膝；膝蓋抬到髖部高度才計分。"
-              : "已切換坐姿踩踏，請坐穩椅子。",
+        value === "swimming"
+          ? "雙人游泳：在鏡頭前用手掌畫圈。"
+          : value === "boxing"
+            ? "雙人拳擊：面向鏡頭出拳，雙手交叉在胸前防守。"
+            : value === "running"
+              ? "已切換原地踏步跑步；輕鬆左右交替踏步就能前進，不必抬高膝蓋。"
+              : value === "standing"
+                ? "已切換站姿高抬膝；膝蓋抬到髖部高度才計分。"
+                : "已切換坐姿踩踏，請坐穩椅子。",
       );
     },
     playerCount,
@@ -599,6 +607,9 @@ export default function App() {
     },
     locked: controlsLocked,
   };
+
+  if (exerciseMode === "swimming")
+    return <SwimGame onExit={() => setExerciseMode(returnExercise.current)} />;
 
   if (exerciseMode === "boxing")
     return (

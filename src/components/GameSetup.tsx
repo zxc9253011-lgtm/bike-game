@@ -6,6 +6,7 @@ import {
   Footprints,
   UserRound,
   UsersRound,
+  Waves,
 } from "lucide-react";
 import type { ExerciseMode } from "../lib/exercise";
 import "./game-controls.css";
@@ -62,6 +63,7 @@ export default function GameSetup({
             <option value="standing">站姿高抬膝</option>
             <option value="running">原地踏步跑步</option>
             <option value="boxing">雙人拳擊</option>
+            <option value="swimming">雙人游泳</option>
           </select>
         </label>
         <label className="game-setup-compact-field">
@@ -148,6 +150,15 @@ export default function GameSetup({
           >
             <Swords size={17} aria-hidden="true" />
             雙人拳擊
+          </button>
+          <button
+            type="button"
+            aria-pressed={exerciseMode === "swimming"}
+            disabled={locked}
+            onClick={() => onExerciseModeChange("swimming")}
+          >
+            <Waves size={17} aria-hidden="true" />
+            雙人游泳
           </button>
         </div>
         <p className="game-setup-hint">{exerciseHint}</p>
