@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Camera, Gamepad2, Waves } from "lucide-react";
+import { ArrowLeft, Camera, Gamepad2, RotateCcw, Waves } from "lucide-react";
 import SwimCamera, { type SwimTracking } from "./SwimCamera";
 import SwimScene from "./SwimScene";
 import { POOL_METERS, STROKE_METERS } from "../lib/swimming";
@@ -122,33 +122,47 @@ export default function SwimGame({ onExit }: { onExit: () => void }) {
           <SwimScene strokes={race.counts} />
           <span className="swim-pool-label">25 公尺 · 雙人競賽</span>
         </div>
-        {camera && <SwimCamera onFrame={onFrame} onUnavailable={onUnavailable} gestureEpoch={gestureEpoch} />}
-        <p className="swim-instructions">
-          {camera
-            ? "兩人各站鏡頭一側，將張開的手掌朝向鏡頭，用單手在胸前畫一整圈。順、逆時針皆可，每圈前進 2.5 公尺。"
-            : "玩家 1 按 A，玩家 2 按 L，也可以點按划水按鈕。先游到 25 公尺者獲勝。"}
-        </p>
-        <div className="swim-lanes">
-          {players.map((player) => {
-            const meters = race.counts[player] * STROKE_METERS;
-            return <section key={player} className="swim-lane" aria-label={`玩家 ${player + 1}`}>
-              <strong>玩家 {player + 1} <span>{meters} / {POOL_METERS} 公尺</span></strong>
-              <progress aria-label={`玩家 ${player + 1} 進度`} value={meters} max={POOL_METERS} />
+        <div className={camera ? "swim-workspace with-camera" : "swim-workspace"}>
+          {camera && (
+            <SwimCamera onFrame={onFrame} onUnavailable={onUnavailable} gestureEpoch={gestureEpoch} />
+          )}
+          <div className="swim-race-panel">
+            <div className="swim-lanes">
+              {players.map((player) => {
+                const meters = race.counts[player] * STROKE_METERS;
+                return (
+                  <section key={player} className="swim-lane" aria-label={`玩家 ${player + 1}`}>
+                    <div className="swim-lane-heading">
+                      <strong>玩家 {player + 1}</strong>
+                      {camera && <small>{visible[player] ? "已偵測到手掌" : "等候手掌"}</small>}
+                    </div>
+                    <p className="swim-distance"><b>{meters}</b> / {POOL_METERS} 公尺</p>
+                    <progress aria-label={`玩家 ${player + 1} 進度`} value={meters} max={POOL_METERS} />
+                    {camera ? (
+                      <p className="swim-strokes">完成 {race.counts[player]} 圈</p>
+                    ) : (
+                      <button disabled={race.status !== "racing"} onClick={() => register(player === 0 ? [true, false] : [false, true])}>
+                        玩家 {player + 1} 划水 <kbd aria-hidden="true">{player === 0 ? "A" : "L"}</kbd>
+                      </button>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
+            <div className="swim-controls">
+              <button className="swim-primary" disabled={camera && race.status !== "racing" && !visible.every(Boolean)} onClick={toggleRace}>{action}</button>
+              <button onClick={reset}><RotateCcw size={16} aria-hidden="true" />重設比賽</button>
+            </div>
+            <p className="swim-result" role="status">
+              {race.status === "finished" ? winner : race.status === "paused" ? "比賽暫停" : ""}
+            </p>
+            <p className="swim-instructions">
               {camera
-                ? <small>{visible[player] ? "已偵測到手掌" : "請將手掌放入畫面"}</small>
-                : <button disabled={race.status !== "racing"} onClick={() => register(player === 0 ? [true, false] : [false, true])}>
-                    玩家 {player + 1} 划水
-                  </button>}
-            </section>;
-          })}
+                ? "單手掌心朝向鏡頭，在胸前慢慢畫完一整圈。順、逆時針皆可，每圈前進 2.5 公尺。兩位手掌都入鏡後就能開始。"
+                : "用鍵盤或划水按鈕前進，先游到 25 公尺者獲勝。"}
+            </p>
+          </div>
         </div>
-        <div className="swim-controls">
-          <button className="swim-primary" disabled={camera && race.status !== "racing" && !visible.every(Boolean)} onClick={toggleRace}>{action}</button>
-          <button onClick={reset}>重設比賽</button>
-        </div>
-        <p className="swim-result" role="status">
-          {race.status === "finished" ? winner : race.status === "paused" ? "比賽暫停" : ""}
-        </p>
       </section>
     </main>
   );

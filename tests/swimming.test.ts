@@ -37,3 +37,31 @@ test("tracking gaps and a new race discard partial strokes", () => {
       assert.equal(circle.update(point(frame + (reset ? 0 : 10), frame * Math.PI / 10)), false);
   }
 });
+
+test("a slow circle survives short landmark gaps and lower frame rates", () => {
+  const circle = new PalmCircle();
+  let strokes = 0;
+  for (let frame = 0; frame <= 24; frame++) {
+    const time = frame * 210;
+    if (frame === 7 || frame === 18) {
+      assert.equal(circle.missing(time), false);
+      continue;
+    }
+    const angle = frame * Math.PI / 12;
+    if (circle.update({ x: 110 + 31 * Math.cos(angle), y: 90 + 16 * Math.sin(angle), time, hand: 26 })) strokes++;
+  }
+  assert.equal(strokes, 1);
+});
+
+test("running-like bobbing with slight lateral sway never scores", () => {
+  const circle = new PalmCircle();
+  for (let frame = 0; frame < 160; frame++) {
+    const phase = frame * 0.38;
+    assert.equal(circle.update({
+      x: 100 + 7 * Math.cos(phase * 0.5),
+      y: 100 + 46 * Math.sin(phase),
+      time: frame * 65,
+      hand: 24,
+    }), false);
+  }
+});

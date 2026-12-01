@@ -1,7 +1,10 @@
 .swim-game {
-  width: min(1100px, calc(100% - 32px));
-  margin: 24px auto;
-  color: #243d31;
+  --swim-ink: #113936;
+  --swim-muted: #46625e;
+  --swim-border: #d1e3df;
+  width: min(1160px, calc(100% - 32px));
+  margin: clamp(16px, 3vw, 32px) auto;
+  color: var(--swim-ink);
 }
 .swim-header, .swim-sources, .swim-controls {
   display: flex;
@@ -9,36 +12,62 @@
   align-items: center;
   gap: 8px;
 }
-.swim-header { justify-content: space-between; margin-bottom: 14px; }
-.swim-header h1 { display: flex; gap: 10px; align-items: center; margin: 0; }
+.swim-header { justify-content: space-between; margin-bottom: 16px; }
+.swim-header h1 {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 0;
+  font-size: clamp(1.6rem, 3vw, 2.25rem);
+  letter-spacing: -.03em;
+}
+.swim-header h1 svg { color: #167d83; }
 .swim-game button {
   display: inline-flex;
   gap: 7px;
   align-items: center;
   justify-content: center;
-  padding: 9px 15px;
   min-height: 44px;
-  border: 1px solid #a4b5a5;
+  padding: 8px 14px;
+  border: 1px solid #b5cdc7;
   border-radius: 10px;
-  background: #fbfdf7;
-  color: #243d31;
+  background: #fff;
+  color: var(--swim-ink);
   font: inherit;
+  font-weight: 650;
   cursor: pointer;
 }
-.swim-game button:disabled { opacity: .5; cursor: default; }
-.swim-game .swim-primary, .swim-game button[aria-pressed="true"] {
-  background: #d4ee94;
-  border-color: #819b5f;
-  font-weight: 700;
+.swim-game button:hover:not(:disabled) { border-color: #397c75; }
+.swim-game button:focus-visible { outline: 3px solid #238b91; outline-offset: 3px; }
+.swim-game button:disabled { opacity: .54; cursor: default; }
+.swim-sources {
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--swim-border);
+  border-radius: 14px;
+  background: #eaf3ef;
 }
+.swim-sources button { border-color: transparent; background: transparent; }
+.swim-game .swim-sources button[aria-pressed="true"] {
+  border-color: var(--swim-border);
+  background: white;
+  box-shadow: 0 2px 6px #10383a12;
+}
+.swim-game .swim-primary {
+  background: #106763;
+  border-color: #106763;
+  color: white;
+}
+.swim-game .swim-primary:hover:not(:disabled) { background: #155550; }
 .swim-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  padding: clamp(12px, 2vw, 22px);
-  background: #fafff6;
-  border: 1px solid #c9d6c6;
-  border-radius: 18px;
+  gap: clamp(14px, 2vw, 20px);
+  padding: clamp(10px, 1.7vw, 18px);
+  background: #f9fdfa;
+  border: 1px solid var(--swim-border);
+  border-radius: 23px;
+  box-shadow: 0 15px 45px #1c4c4912;
 }
 .swim-pool { position: relative; }
 .swim-scene {
@@ -46,59 +75,150 @@
   place-items: center;
   height: clamp(240px, 41vw, 485px);
   overflow: hidden;
-  border-radius: 12px;
-  background: #c7eaf1;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #76bce0 0%, #cae9ed 41%, #e5f1e7 70%);
 }
 .swim-scene canvas { display: block; width: 100%; height: 100%; }
 .swim-scene p { padding: 14px; }
 .swim-pool-label {
   position: absolute;
-  left: 12px;
-  top: 12px;
-  padding: 5px 12px;
-  border-radius: 8px;
+  left: 13px;
+  top: 13px;
+  padding: 7px 12px;
+  border: 1px solid #d1f1f44d;
+  border-radius: 9px;
   color: white;
-  background: #153f4b;
+  background: #103d4bea;
   font-size: .875rem;
+  font-weight: 650;
 }
-.swim-camera { width: min(100%, 410px); margin: auto; }
-.swim-camera p, .swim-instructions { margin: 6px 0; }
+.swim-workspace {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.swim-workspace.with-camera {
+  grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+  align-items: start;
+}
+.swim-camera {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--swim-border);
+  border-radius: 15px;
+  background: #f0f7f4;
+}
+.swim-camera h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 1rem;
+}
+.swim-camera p, .swim-instructions {
+  margin: 8px 0 0;
+  color: var(--swim-muted);
+  font-size: .875rem;
+  line-height: 1.6;
+}
+.swim-camera > button { margin-top: 8px; }
 .swim-camera-frame {
   position: relative;
   display: flex;
-  aspect-ratio: 16 / 9;
   overflow: hidden;
   border-radius: 10px;
-  background: #173136;
+  background: #183b42;
 }
 .swim-camera-frame video, .swim-camera-frame canvas {
   position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: fill;
 }
 .swim-camera-frame video { transform: scaleX(-1); }
-.swim-camera-frame span {
+.swim-camera-side {
   position: relative;
+  display: flex;
   flex: 1;
-  padding: 6px;
-  color: white;
-  text-shadow: 0 1px 4px black, 0 1px 6px black;
-  text-align: center;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px;
+  color: #d4ee94;
 }
-.swim-camera-frame span + span { border-left: 1px dashed white; }
+.swim-camera-side + .swim-camera-side {
+  border-left: 1px dashed #ffffffbf;
+  color: #91ddff;
+}
+.swim-camera-side span, .swim-camera-side strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: #172e33e8;
+  font-size: .875rem;
+  font-weight: 650;
+}
+.swim-camera-side strong[data-complete="true"] { background: #114c44; color: #f5fff5; }
+.swim-race-panel { display: grid; align-content: start; min-width: 0; gap: 12px; }
 .swim-lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .swim-lane {
+  --lane-fill: #648a27;
   display: grid;
-  justify-items: start;
-  gap: 8px;
-  padding: 11px;
-  border-radius: 10px;
-  background: #eaf3d9;
+  align-content: start;
+  gap: 9px;
+  min-width: 0;
+  padding: clamp(10px, 2vw, 17px);
+  border: 1px solid #d5e5b5;
+  border-radius: 14px;
+  background: linear-gradient(125deg, #eef6df, #f6faed);
 }
-.swim-lane + .swim-lane { background: #e0f0fc; }
-.swim-lane strong { display: flex; flex-wrap: wrap; gap: 4px 12px; }
-.swim-lane progress { width: 100%; height: 12px; accent-color: #537124; }
-.swim-lane + .swim-lane progress { accent-color: #2d70c8; }
-.swim-result { margin: 0; font-weight: 800; }
+.swim-lane + .swim-lane {
+  --lane-fill: #2378b6;
+  border-color: #c7e1ec;
+  background: linear-gradient(125deg, #e5f3fa, #eff8fc);
+}
+.swim-lane-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+.swim-lane-heading small, .swim-strokes { margin: 0; color: var(--swim-muted); font-size: .875rem; }
+.swim-distance {
+  margin: 0;
+  color: var(--swim-muted);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}
+.swim-distance b {
+  color: var(--swim-ink);
+  font-size: clamp(1.45rem, 3vw, 2rem);
+  line-height: 1;
+}
+.swim-lane progress { width: 100%; height: 9px; accent-color: var(--lane-fill); }
+.swim-lane button { width: fit-content; min-height: 38px; padding: 5px 9px; font-size: .875rem; }
+.swim-lane kbd {
+  min-width: 1.5em;
+  padding: 1px 3px;
+  border: 1px solid #c5d8d3;
+  border-radius: 4px;
+  background: #f8fcfa;
+  text-align: center;
+}
+.swim-result { margin: 0; font-weight: 800; color: #12635d; }
 .swim-result:empty { display: none; }
+.swim-instructions { margin-top: 0; }
+
+@media (max-width: 760px) {
+  .swim-workspace.with-camera { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 510px) {
+  .swim-header h1 { order: -1; flex-basis: 100%; }
+  .swim-game button { font-size: .875rem; padding-inline: 9px; }
+  .swim-lane button { gap: 4px; }
+}

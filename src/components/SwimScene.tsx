@@ -12,7 +12,7 @@ export default function SwimScene({ strokes }: { strokes: [number, number] }) {
     const element = host.current!;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     } catch {
       setUnavailable(true);
       return;
@@ -22,8 +22,7 @@ export default function SwimScene({ strokes }: { strokes: [number, number] }) {
     element.append(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#9edbed");
-    scene.fog = new THREE.Fog("#9edbed", 27, 61);
+    scene.fog = new THREE.Fog("#c3e6ed", 27, 65);
     const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
     const startX = -POOL_METERS / 2;
     let followX = startX;
@@ -42,9 +41,36 @@ export default function SwimScene({ strokes }: { strokes: [number, number] }) {
       object.position.set(x, y, z);
       return object;
     }
-    box(4, -1.25, 0, 63, 1, 46, "#adca91");
+    box(4, -1.25, 0, 86, 1, 90, "#9bbe91");
+    const hillGeometry = new THREE.SphereGeometry(1, 28, 16);
+    for (const [x, z, width, height, color] of [
+      [37, -23, 17, 6, "#74a59c"],
+      [44, 2, 17, 8, "#81aaa9"],
+      [39, 21, 14, 5, "#78a691"],
+    ] as const) {
+      const hill = mesh(hillGeometry, color);
+      hill.position.set(x, -2, z);
+      hill.scale.set(8, height, width);
+    }
+
+    const tileCanvas = document.createElement("canvas");
+    tileCanvas.width = tileCanvas.height = 64;
+    const tile = tileCanvas.getContext("2d")!;
+    tile.fillStyle = "#dbe8e2";
+    tile.fillRect(0, 0, 64, 64);
+    tile.fillStyle = "#f5f6ee";
+    tile.fillRect(1, 1, 62, 62);
+    const tileTexture = new THREE.CanvasTexture(tileCanvas);
+    tileTexture.colorSpace = THREE.SRGBColorSpace;
+    tileTexture.wrapS = tileTexture.wrapT = THREE.RepeatWrapping;
+    tileTexture.repeat.set(40, 5);
+    tileTexture.anisotropy = Math.min(renderer.capabilities.getMaxAnisotropy(), 4);
     for (const side of [-1, 1]) {
       box(0, -0.45, side * 6, 32, 0.6, 3.7, "#e6dfcc");
+      const tiles = mesh(new THREE.PlaneGeometry(32, 3.7), "#ede7d6");
+      tiles.rotation.x = -Math.PI / 2;
+      tiles.position.set(0, -0.144, side * 6);
+      tiles.material.map = tileTexture;
       box(0, -0.18, side * 7.9, 32, 0.12, 0.14, "#f8f3e6");
       for (let x = -15; x <= 15; x += 3) {
         box(x, 0.43, side * 8.5, 0.11, 1.25, 0.11, "#e5f0e2");
@@ -82,29 +108,67 @@ export default function SwimScene({ strokes }: { strokes: [number, number] }) {
       flag.position.set(12.5, 2.38, 0.57 * (i - 7.5));
     }
     box(12.5, 2.61, 0, 0.035, 0.035, 9.4, "#f5f4df");
-    box(0, -0.76, 0, 27, 0.2, 8, "#63cce0");
+    box(0, -0.76, 0, 27, 0.2, 8, "#66c6cf");
+    const floorTiles = tileTexture.clone();
+    floorTiles.repeat.set(54, 16);
+    const floor = mesh(new THREE.PlaneGeometry(27, 8), "#73ceda");
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.654;
+    floor.material.map = floorTiles;
     for (const z of [-4.25, 4.25]) box(0, -0.25, z, 27.5, 0.7, 0.5, "#f7fff8");
     for (const x of [-13.6, 13.6]) box(x, -0.25, 0, 0.45, 0.7, 8, "#f7fff8");
     for (const z of [-2, 2]) {
       box(0, -0.62, z, 25, 0.04, 0.16, "#147594");
       for (const x of [-11.75, 11.75]) box(x, -0.61, z, 0.16, 0.04, 0.9, "#147594");
     }
-    const water = new THREE.Mesh(
-      new THREE.PlaneGeometry(27, 8),
-      new THREE.MeshStandardMaterial({ color: "#29aeda", transparent: true, opacity: 0.38, depthWrite: false }),
-    );
+    const waterTime = { value: 0 };
+    const waterMaterial = new THREE.MeshStandardMaterial({
+      color: "#42bbd3", transparent: true, opacity: 0.46, depthWrite: false, roughness: 0.34,
+    });
+    waterMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.poolTime = waterTime;
+      shader.vertexShader = `varying vec2 vPoolUv;
+${shader.vertexShader}`.replace(
+        "#include <uv_vertex>", `#include <uv_vertex>
+vPoolUv = uv;`,
+      );
+      shader.fragmentShader = `
+        varying vec2 vPoolUv;
+        uniform float poolTime;
+        ${shader.fragmentShader}
+      `.replace("#include <map_fragment>", `
+        #include <map_fragment>
+        vec2 ripple = vPoolUv * vec2(76.0, 28.0);
+        float px = ripple.x + 0.85 * sin(ripple.y * 0.91 + poolTime * 0.78);
+        float py = ripple.y + 0.72 * sin(ripple.x * 0.61 - poolTime * 0.64);
+        float crests = abs(sin(px + poolTime * 0.67) + sin(py - poolTime * 0.52));
+        float glint = 1.0 - smoothstep(0.03, 0.25, crests);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.67, 0.92, 0.98), glint * 0.24);
+      `);
+    };
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(27, 8), waterMaterial);
     water.rotation.x = -Math.PI / 2;
     scene.add(water);
-    for (const z of [-3.8, 0, 3.8]) {
+    const ropePositions = [-3.8, 0, 3.8];
+    const floatCount = 53;
+    const floats = new THREE.InstancedMesh(
+      new THREE.SphereGeometry(0.098, 10, 8),
+      new THREE.MeshStandardMaterial({ color: "#ffffff" }),
+      floatCount * ropePositions.length,
+    );
+    const floatPosition = new THREE.Matrix4();
+    ropePositions.forEach((z, lane) => {
       const rope = mesh(new THREE.CylinderGeometry(0.035, 0.035, 26, 8), "#ffffff");
       rope.rotation.z = Math.PI / 2;
       rope.position.set(0, 0.06, z);
-      for (let index = 0; index <= 52; index++) {
-        const float = mesh(new THREE.SphereGeometry(0.095, 10, 8), index < 5 || index > 47
-          ? "#ef715b" : index % 2 === 0 ? "#fcffff" : "#154b80");
-        float.position.set(index / 2 - 13, 0.06, z);
+      for (let index = 0; index < floatCount; index++) {
+        const instance = lane * floatCount + index;
+        floats.setMatrixAt(instance, floatPosition.makeTranslation(index / 2 - 13, 0.06, z));
+        floats.setColorAt(instance, new THREE.Color(index < 5 || index > 47
+          ? "#ec8567" : index % 2 === 0 ? "#f5fdff" : "#205c85"));
       }
-    }
+    });
+    scene.add(floats);
     for (const z of [-2, 2]) {
       box(-14.2, -0.07, z, 0.65, 0.27, 1.05, "#c2d2d3");
       box(-14.2, 0.085, z, 0.8, 0.06, 1.2, "#17688b");
@@ -176,6 +240,7 @@ export default function SwimScene({ strokes }: { strokes: [number, number] }) {
     renderer.setAnimationLoop((now: number) => {
       const delta = Math.min(0.05, Math.max(0, (now - previous) / 1000));
       previous = now;
+      waterTime.value = now * 0.001;
       swimmers.forEach((swimmer, index) => {
         const count = target.current[index];
         if (count < swimmer.count) {
@@ -213,6 +278,9 @@ export default function SwimScene({ strokes }: { strokes: [number, number] }) {
     return () => {
       observer.disconnect();
       renderer.setAnimationLoop(null);
+      tileTexture.dispose();
+      floorTiles.dispose();
+      floats.dispose();
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.geometry.dispose();

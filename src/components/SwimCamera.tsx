@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { Camera, ScanLine } from "lucide-react";
 import type { HandLandmarker } from "@mediapipe/tasks-vision";
 import { PalmCircle } from "../lib/swimming";
 
-export type SwimPlayer = 0 | 1;
 export type SwimTracking = [boolean, boolean];
 const players = [0, 1] as const;
+const colors = ["#d4ee94", "#91ddff"];
+const looking = ["等候手掌", "等候手掌"] as const;
+const opening = "正在開啟攝影機…";
 
 export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
   onFrame: (visible: SwimTracking, strokes: SwimTracking) => void;
@@ -13,15 +16,20 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const marker = useRef<HTMLCanvasElement>(null);
-  const [status, setStatus] = useState("正在啟動攝影機與手掌辨識…");
+  const [status, setStatus] = useState(opening);
+  const [aspect, setAspect] = useState(16 / 9);
+  const [feedback, setFeedback] = useState<readonly [string, string]>(looking);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const view = video.current!;
-    const overlay = marker.current!.getContext("2d")!;
+    const canvas = marker.current!;
+    const overlay = canvas.getContext("2d")!;
     const crops = players.map(() => document.createElement("canvas"));
+    const contexts = crops.map((crop) => crop.getContext("2d")!);
     const circles = players.map(() => new PalmCircle());
+    const flashUntil = [-Infinity, -Infinity];
     const models: HandLandmarker[] = [];
     let active = true;
     let stream: MediaStream | undefined;
@@ -29,76 +37,122 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
     let lastFrame = -Infinity;
     let lastVideoTime = -1;
     let epoch = gestureEpoch.current;
+    let previousFeedback: readonly [string, string] = looking;
 
     function release() {
       active = false;
       cancelAnimationFrame(frame);
       for (const track of stream?.getTracks() ?? []) {
-        track.removeEventListener("ended", fail);
+        track.removeEventListener("ended", interrupted);
         track.stop();
       }
       view.srcObject = null;
       for (const model of models.splice(0)) model.close();
     }
 
-    function fail() {
+    function fail(message: string) {
       if (!active) return;
       release();
-      overlay.clearRect(0, 0, 640, 360);
+      overlay.clearRect(0, 0, canvas.width, canvas.height);
+      setFeedback(looking);
       setFailed(true);
-      setStatus("攝影機或手掌辨識無法啟動，請檢查權限後重試。");
+      setStatus(message);
       onUnavailable();
+    }
+
+    function interrupted() {
+      fail("攝影機已中斷，請重新連線後重試。");
     }
 
     function scan(now: number) {
       if (!active) return;
       frame = requestAnimationFrame(scan);
-      if (now - lastFrame < 65 || view.readyState < 2 || view.currentTime === lastVideoTime) return;
+      if (now - lastFrame < 60 || view.readyState < 2 || view.currentTime === lastVideoTime) return;
       lastFrame = now;
       lastVideoTime = view.currentTime;
       if (epoch !== gestureEpoch.current) {
         circles.forEach((circle) => circle.reset());
+        flashUntil.fill(-Infinity);
         epoch = gestureEpoch.current;
       }
       const visible: SwimTracking = [false, false];
       const strokes: SwimTracking = [false, false];
-      const width = Math.floor(view.videoWidth / 2);
-      const height = view.videoHeight;
-      overlay.clearRect(0, 0, 640, 360);
+      const labels: [string, string] = [...looking];
+      const sourceWidth = view.videoWidth / 2;
+      const sourceHeight = view.videoHeight;
+      const scale = Math.min(1, 420 / Math.max(sourceWidth, sourceHeight));
+      const width = Math.round(sourceWidth * scale);
+      const height = Math.round(sourceHeight * scale);
+      if (!width || !height) return;
+      if (canvas.width !== width * 2 || canvas.height !== height) {
+        canvas.width = width * 2;
+        canvas.height = height;
+        setAspect(view.videoWidth / sourceHeight);
+      }
+      overlay.clearRect(0, 0, canvas.width, canvas.height);
       try {
         for (const player of players) {
           const crop = crops[player];
+          const context = contexts[player];
+          const circle = circles[player];
           if (crop.width !== width || crop.height !== height) {
             crop.width = width;
             crop.height = height;
-            circles[player].reset();
+            circle.reset();
           }
-          const context = crop.getContext("2d")!;
           context.setTransform(-1, 0, 0, 1, width, 0);
-          context.drawImage(view, (1 - player) * width, 0, width, height, 0, 0, width, height);
+          context.drawImage(view, (1 - player) * sourceWidth, 0, sourceWidth, sourceHeight, 0, 0, width, height);
           const hand = models[player].detectForVideo(crop, now).landmarks[0];
-          if (!hand) {
-            circles[player].reset();
-            continue;
+          if (hand) {
+            const palm = [hand[0], hand[5], hand[9], hand[13], hand[17]];
+            const x = palm.reduce((sum, point) => sum + point.x, 0) / palm.length;
+            const y = palm.reduce((sum, point) => sum + point.y, 0) / palm.length;
+            const size = Math.hypot((hand[0].x - hand[9].x) * width, (hand[0].y - hand[9].y) * height);
+            if (size >= Math.max(5, height * 0.017) && x > 0.035 && x < 0.965 && y > 0.035 && y < 0.965) {
+              visible[player] = true;
+              strokes[player] = circle.update({ x: x * width, y: y * height, hand: size, time: now });
+              if (strokes[player]) flashUntil[player] = now + 720;
+            }
           }
-          const palm = [hand[0], hand[5], hand[9], hand[13], hand[17]];
-          const x = palm.reduce((sum, point) => sum + point.x, 0) / palm.length;
-          const y = palm.reduce((sum, point) => sum + point.y, 0) / palm.length;
-          const size = Math.hypot((hand[0].x - hand[9].x) * width, (hand[0].y - hand[9].y) * height);
-          if (size < 8 || x < 0.03 || x > 0.97 || y < 0.03 || y > 0.97) {
-            circles[player].reset();
-            continue;
-          }
-          visible[player] = true;
-          strokes[player] = circles[player].update({ x: x * width, y: y * height, hand: size, time: now });
+          const tracked = visible[player];
+          visible[player] = tracked || !circle.missing(now);
+          if (!visible[player]) continue;
+          const complete = flashUntil[player] > now;
+          labels[player] = complete ? "畫圈完成" : tracked ? "手掌已入鏡" : "正在重新定位";
+          // Render the same path used by the recognizer so players can see which motion it receives.
+          const path = circle.path.filter((point) => now - point.time <= 1400);
+          const point = path.at(-1);
+          if (!point) continue;
+          const offset = player * width;
+          overlay.globalAlpha = tracked ? 1 : 0.38;
+          overlay.strokeStyle = colors[player];
+          overlay.fillStyle = colors[player];
+          overlay.lineWidth = Math.max(2, height / 110);
+          overlay.lineCap = "round";
+          overlay.lineJoin = "round";
           overlay.beginPath();
-          overlay.fillStyle = player === 0 ? "#d4ee94" : "#8dcaff";
-          overlay.arc((player + x) * 320, y * 360, 6, 0, Math.PI * 2);
+          path.forEach((sample, index) => {
+            if (index === 0) overlay.moveTo(offset + sample.x, sample.y);
+            else overlay.lineTo(offset + sample.x, sample.y);
+          });
+          overlay.stroke();
+          overlay.beginPath();
+          overlay.arc(offset + point.x, point.y, Math.max(3.5, height / 80), 0, Math.PI * 2);
           overlay.fill();
+          if (complete) {
+            overlay.beginPath();
+            overlay.arc(offset + point.x, point.y, height * 0.034, 0, Math.PI * 2);
+            overlay.stroke();
+          }
+          overlay.globalAlpha = 1;
+        }
+        if (labels[0] !== previousFeedback[0] || labels[1] !== previousFeedback[1]) {
+          previousFeedback = labels;
+          setFeedback(labels);
         }
         onFrame(visible, strokes);
       } catch {
-        fail();
+        fail("手掌辨識已中斷，請重試攝影機。");
       }
     }
 
@@ -113,9 +167,17 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
           return;
         }
         stream = incoming;
-        for (const track of stream.getVideoTracks()) track.addEventListener("ended", fail);
+        for (const track of stream.getVideoTracks()) track.addEventListener("ended", interrupted);
         view.srcObject = stream;
         await view.play();
+      } catch {
+        fail("無法開啟攝影機，請確認裝置已連線並允許瀏覽器存取。");
+        return;
+      }
+
+      if (!active) return;
+      setStatus("正在載入手掌辨識…");
+      try {
         const { createHandModel } = await import("../lib/handModel");
         for (const player of players) {
           if (!active) return;
@@ -126,10 +188,10 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
           }
           models[player] = model;
         }
-        setStatus("玩家 1 在畫面左半邊，玩家 2 在右半邊。");
+        setStatus("玩家 1 站左側，玩家 2 站右側。可先畫圈試試。");
         frame = requestAnimationFrame(scan);
       } catch {
-        fail();
+        fail("手掌辨識載入失敗，請檢查網路連線後重試。");
       }
     }
 
@@ -138,16 +200,24 @@ export default function SwimCamera({ onFrame, onUnavailable, gestureEpoch }: {
   }, [attempt, onFrame, onUnavailable, gestureEpoch]);
 
   return (
-    <aside className="swim-camera" aria-label="手掌偵測">
-      <div className="swim-camera-frame">
+    <aside className="swim-camera" aria-label="游泳動作分析">
+      <h2><Camera size={18} aria-hidden="true" /> 游泳動作分析</h2>
+      <div className="swim-camera-frame" style={{ aspectRatio: aspect }}>
         <video ref={video} muted playsInline aria-label="鏡像攝影機畫面" />
-        <canvas ref={marker} width={640} height={360} aria-hidden="true" />
-        <span>玩家 1</span><span>玩家 2</span>
+        <canvas ref={marker} width={1} height={1} aria-hidden="true" />
+        {players.map((player) => (
+          <div key={player} className="swim-camera-side">
+            <span>玩家 {player + 1}</span>
+            <strong data-complete={feedback[player] === "畫圈完成"}>
+              <ScanLine size={14} aria-hidden="true" /> {feedback[player]}
+            </strong>
+          </div>
+        ))}
       </div>
       <p role="status">{status}</p>
       {failed && <button onClick={() => {
         setFailed(false);
-        setStatus("正在啟動攝影機與手掌辨識…");
+        setStatus(opening);
         setAttempt((value) => value + 1);
       }}>重試攝影機</button>}
     </aside>
