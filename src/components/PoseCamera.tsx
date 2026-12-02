@@ -10,6 +10,7 @@ import {
 } from "../lib/steering";
 import type { ExerciseMode } from "../lib/exercise";
 import { assetUrl } from "../lib/assets";
+import { loadLocalPose, type LocalPose, type PoseConstructor, type PoseResult } from "../lib/poseModel";
 import { framingFeedback } from "../lib/framing";
 import { PoseFreshness, PoseTimeoutError, poseDeadline } from "../lib/tracking";
 import {
@@ -22,31 +23,6 @@ import {
 import type { CameraRegion, PosePoint } from "../lib/motion";
 
 type TrackingStatus = "demo" | "loading" | "tracking" | "positioning" | "error";
-type PoseResult = { poseLandmarks?: PosePoint[] };
-type LocalPose = {
-  setOptions: (options: {
-    modelComplexity: number;
-    smoothLandmarks: boolean;
-    enableSegmentation: boolean;
-    minDetectionConfidence: number;
-    minTrackingConfidence: number;
-  }) => void;
-  onResults: (callback: (result: PoseResult) => void) => void;
-  initialize: () => Promise<void>;
-  send: (input: {
-    image: HTMLVideoElement | HTMLCanvasElement;
-  }) => Promise<void>;
-  close: () => Promise<void>;
-};
-type PoseConstructor = new (config: {
-  locateFile: (file: string) => string;
-}) => LocalPose;
-declare global {
-  interface Window {
-    Pose?: PoseConstructor;
-  }
-}
-
 export type PlayerAnalysis = {
   cadence: number;
   tracking: boolean;
@@ -78,32 +54,6 @@ export type PoseCameraProps = {
   onBoxing?: (playerIndex: 0 | 1, reading: BoxingReading) => void;
   poseQuality?: "accurate" | "fast";
 };
-
-let localPoseScript: Promise<PoseConstructor> | null = null;
-function loadLocalPose(): Promise<PoseConstructor> {
-  if (window.Pose) return Promise.resolve(window.Pose);
-  if (localPoseScript) return localPoseScript;
-  localPoseScript = new Promise<PoseConstructor>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = assetUrl("pose/pose.js");
-    script.async = true;
-    script.onload = () => {
-      if (window.Pose) resolve(window.Pose);
-      else {
-        localPoseScript = null;
-        script.remove();
-        reject(new Error("Local pose runtime is unavailable"));
-      }
-    };
-    script.onerror = () => {
-      localPoseScript = null;
-      script.remove();
-      reject(new Error("Cannot load local pose runtime"));
-    };
-    document.head.appendChild(script);
-  });
-  return localPoseScript;
-}
 
 const COLORS = ["#d4ee94", "#8dcaff"] as const;
 const CONNECTIONS = [

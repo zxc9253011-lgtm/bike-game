@@ -7,6 +7,7 @@ import {
   UserRound,
   UsersRound,
   Waves,
+  ShoppingBasket,
 } from "lucide-react";
 import type { ExerciseMode } from "../lib/exercise";
 import "./game-controls.css";
@@ -64,6 +65,7 @@ export default function GameSetup({
             <option value="running">原地踏步跑步</option>
             <option value="boxing">雙人拳擊</option>
             <option value="swimming">雙人游泳</option>
+            <option value="market">今天去市場</option>
           </select>
         </label>
         <label className="game-setup-compact-field">
@@ -159,6 +161,15 @@ export default function GameSetup({
           >
             <Waves size={17} aria-hidden="true" />
             雙人游泳
+          </button>
+          <button
+            type="button"
+            aria-pressed={exerciseMode === "market"}
+            disabled={locked}
+            onClick={() => onExerciseModeChange("market")}
+          >
+            <ShoppingBasket size={17} aria-hidden="true" />
+            今天去市場
           </button>
         </div>
         <p className="game-setup-hint">{exerciseHint}</p>
