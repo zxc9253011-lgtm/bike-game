@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { ArrowLeft, Camera, Check, Maximize, Minimize, Pause, Play, RotateCcw, ShoppingBasket, Volume2 } from "lucide-react";
 import { assetUrl } from "../lib/assets";
 import {
-  evaluateMarketAnswer, goods, marketQuestions, MARKET_LEVELS,
+  evaluateMarketAnswer, goods, marketQuestions, marketScore, MARKET_LEVELS,
   type Good, type MarketLevel, type MarketQuestion, type MarketResult,
 } from "../lib/market";
 import {
@@ -12,7 +12,8 @@ import {
 import MarketCamera from "./MarketCamera";
 import "./market.css";
 
-type Screen = "setup" | "test" | "game";
+type Screen = "setup" | "test" | "game" | "handoff";
+type Match = { camera: boolean; first: MarketResult[] | null };
 type Feedback = {
   side: MarketSide;
   correct: boolean;
@@ -49,6 +50,8 @@ const sides = ["left", "right"] as const;
 export default function MarketGame({ onExit }: { onExit: () => void }) {
   const [screen, setScreen] = useState<Screen>("setup");
   const [level, setLevel] = useState<MarketLevel>("standard");
+  const [duel, setDuel] = useState(false);
+  const [match, setMatch] = useState<Match | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [camera, setCamera] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -65,6 +68,7 @@ export default function MarketGame({ onExit }: { onExit: () => void }) {
   const calibration = useRef(new MarketCalibration());
   const hold = useRef(new MarketHold());
   const current = useRef<Session | null>(null);
+  const turn = match?.first ? 2 : 1;
   const question = session?.questions[session.index];
   const playing = screen === "game" && !!session && session.phase !== "complete";
 
@@ -92,14 +96,16 @@ export default function MarketGame({ onExit }: { onExit: () => void }) {
   }, []);
 
   function startRound(practice: boolean, useCamera: boolean) {
-    const questions = marketQuestions(level, practice);
+    const nextMatch = !practice && duel ? match ?? { camera: useCamera, first: null } : null;
+    const questions = marketQuestions(level, practice, !!nextMatch?.first);
+    setMatch(nextMatch);
     requireRelease();
     setFeedbackReady(false);
     changeSession({
       questions, index: 0, phase: questions[0].list ? "list" : "question",
       retry: false, assisted: false, feedback: null, results: [], practice,
     });
-    setCamera(useCamera);
+    setCamera(nextMatch?.camera ?? useCamera);
     setPaused(false);
     setScreen("game");
   }
@@ -265,12 +271,22 @@ export default function MarketGame({ onExit }: { onExit: () => void }) {
     setCamera(false);
     setPaused(false);
     changeSession(null);
+    setMatch(null);
     setScreen("setup");
   }
 
+  function handOff() {
+    if (!match || match.first || session?.phase !== "complete") return;
+    window.speechSynthesis?.cancel();
+    setMatch({ ...match, first: session.results });
+    changeSession(null);
+    setScreen("handoff");
+  }
+
   const phase = session?.phase;
+  const rememberOrder = phase === "list" && level === "challenge";
   const itemNames = question?.list?.map((item) => goods[item].name).join("、") ?? "";
-  const questionVoice = phase === "list" ? `請記住購物清單。 ${itemNames}。記好了，就抬一隻手。`
+  const questionVoice = phase === "list" ? `${rememberOrder ? "請記住購物清單和順序" : "請記住購物清單"}。 ${itemNames}。記好了，就抬一隻手。`
     : (phase === "question" || phase === "feedback") && question
       ? `${question.switchRule && !session.retry ? "注意，規則換了。 " : ""}${question.prompt}。 ${question.cards.map((id, index) => {
         const item = goods[id];
@@ -309,6 +325,12 @@ export default function MarketGame({ onExit }: { onExit: () => void }) {
             <div>
               <h1>今天去市場</h1>
               <p>坐著抬左手或右手選商品。每輪 6 題，依自己的速度完成記憶、挑選和換規則三關。</p>
+              <label className="market-setting">玩法
+                <select value={duel ? "duel" : "solo"} onChange={(event) => setDuel(event.target.value === "duel")}>
+                  <option value="solo">單人練習</option>
+                  <option value="duel">雙人挑戰</option>
+                </select>
+              </label>
               <label className="market-setting">難度
                 <select value={level} onChange={(event) => setLevel(event.target.value as MarketLevel)}>
                   {(Object.keys(MARKET_LEVELS) as MarketLevel[]).map((key) => (
@@ -316,6 +338,8 @@ export default function MarketGame({ onExit }: { onExit: () => void }) {
                   ))}
                 </select>
               </label>
+              {level === "challenge" && <p className="market-note">記住 4 樣商品和順序，合併價格上下限與商品種類，再應對規則切換。</p>}
+              {duel && <p className="market-note">兩人輪流各答 6 題，首次答對 2 分、提示後答對 1 分。攝影機模式的教練代答題不計分。</p>}
               <div className="market-buttons">
                 <button className="market-primary" onClick={beginTest}><Camera size={20} aria-hidden="true" /> 攝影機測試與校正</button>
                 <button onClick={() => startRound(true, false)}>鍵盤示範 2 題</button>
@@ -330,6 +354,7 @@ export default function MarketGame({ onExit }: { onExit: () => void }) {
         {screen === "test" && (
           <section className="market-calibration">
             <h1>攝影機測試與校正</h1>
+            {duel && !session?.practice && <p className="market-turn">玩家 {turn} · 請單獨入鏡</p>}
             <p className="market-test-prompt">{calibrationPrompts[step]}</p>
             <p>手肘可以靠近身體，雙腳自然放著。完成校正後，每次抬手維持 1 秒即可計入測試。</p>
             <div className="market-test-sides">
@@ -346,8 +371,8 @@ export default function MarketGame({ onExit }: { onExit: () => void }) {
               {session ? <button className="market-primary" disabled={step !== "done"} onClick={() => {
                 requireRelease(); setPaused(false); setScreen("game");
               }}>回到原題</button> : <>
-                <button className="market-primary" disabled={step !== "done"} onClick={() => startRound(false, true)}>開始正式遊戲</button>
-                <button disabled={step !== "done"} onClick={() => startRound(true, true)}>先做 2 題示範</button>
+                <button className="market-primary" disabled={step !== "done"} onClick={() => startRound(false, true)}>{match?.first ? "玩家 2 開始" : "開始正式遊戲"}</button>
+                {!match?.first && <button disabled={step !== "done"} onClick={() => startRound(true, true)}>先做 2 題示範</button>}
               </>}
               <button onClick={beginTest}>重新校正</button>
               <button onClick={openSetup}>回到設定</button>
@@ -355,16 +380,31 @@ export default function MarketGame({ onExit }: { onExit: () => void }) {
           </section>
         )}
 
+        {screen === "handoff" && match?.first && (
+          <section className="market-summary">
+            <h1>換玩家 2</h1>
+            <p>{match.camera
+              ? "請玩家 1 離開辨識區，由玩家 2 坐到鏡頭前再校正。"
+              : "請玩家 2 接手鍵盤。你會收到同難度的另一組題目。"}</p>
+            <div className="market-buttons market-center-buttons">
+              <button className="market-primary" onClick={match.camera ? beginTest : () => startRound(false, false)}>
+                {match.camera ? "玩家 2 開始校正" : "玩家 2 開始"}
+              </button>
+              <button onClick={openSetup}>結束挑戰</button>
+            </div>
+          </section>
+        )}
+
         {playing && question && session && (
           <section className="market-play">
-            <div className="market-stage-info"><span>{question.round}</span><span>第 {session.index + 1} / {session.questions.length} 題</span></div>
+            <div className="market-stage-info"><span>{match && `玩家 ${turn} · `}{question.round}</span><span>第 {session.index + 1} / {session.questions.length} 題</span></div>
             {question.switchRule && !session.retry && <p className="market-rule" role="status">注意，規則換了</p>}
-            <h1>{phase === "list" ? "請記住購物清單" : phase === "release" ? "準備選商品" : question.prompt}</h1>
+            <h1>{phase === "list" ? (rememberOrder ? "請記住商品和順序" : "請記住購物清單") : phase === "release" ? "準備選商品" : question.prompt}</h1>
 
             {phase === "list" && (
               <>
                 <div className="market-shopping-list">
-                  {question.list?.map((id) => <Product key={id} id={id} />)}
+                  {question.list?.map((id, index) => <Product key={id} id={id} position={rememberOrder ? index + 1 : undefined} />)}
                 </div>
                 <button className="market-memory-ready" style={{ "--hold": `${selection.progress * 100}%` } as CSSProperties}
                   disabled={paused} onClick={() => submit("left", true)}>
@@ -411,7 +451,7 @@ export default function MarketGame({ onExit }: { onExit: () => void }) {
               </div>
             ) : phase !== "release" && (
               <p className="market-motion-status" role="status">
-                {paused ? "已暫停" : session.retry ? `再試一次。${status}` : status || "用 ← ／ → 選擇，鍵盤與點選都會標記為代答。"}
+                {paused ? "已暫停" : session.retry ? `再試一次。${status}` : status || (match && !match.camera ? "用 ← ／ → 或點選商品作答。" : "用 ← ／ → 選擇，鍵盤與點選都會標記為代答。")}
               </p>
             )}
             {paused && <div className="market-paused" role="status"><strong>已暫停</strong></div>}
@@ -424,23 +464,25 @@ export default function MarketGame({ onExit }: { onExit: () => void }) {
               }}>{paused ? <Play size={18} /> : <Pause size={18} />} {paused ? "繼續" : "暫停"}</button>
               <button disabled={!questionVoice || paused} onClick={() => say(questionVoice)}><Volume2 size={18} /> 重播語音</button>
               {camera && <button onClick={beginTest}><RotateCcw size={18} /> 重新校正</button>}
-              <button onClick={openSetup}>結束本輪</button>
+              <button onClick={openSetup}>{match ? "結束挑戰" : "結束本輪"}</button>
             </footer>
           </section>
         )}
 
         {screen === "game" && session?.phase === "complete" && (
           <section className="market-summary">
-            <h1>{session.practice ? "示範完成" : "今天的採買完成了"}</h1>
-            <div className="market-scores">
-              {([["first", "首次答對"], ["hinted", "提示後答對"], ["revealed", "看過解答"]] as const).map(([key, label]) => (
-                <div key={key}><span>{label}</span><strong>{session.results.filter((result) => result.outcome === key).length} 題</strong></div>
-              ))}
-            </div>
-            <p>教練代答 {session.results.filter((result) => result.assisted).length} 題
-              {session.results.some((result) => result.assisted) && `（第 ${session.results.flatMap((result, index) => result.assisted ? [index + 1] : []).join("、")} 題）`}
-            </p>
-            <button className="market-primary" onClick={openSetup}>回到設定</button>
+            {match?.first ? (
+              <MarketMatchResult match={match} results={session.results} />
+            ) : (
+              <>
+                <h1>{match ? "玩家 1 完成" : session.practice ? "示範完成" : "今天的採買完成了"}</h1>
+                {match && <p className="market-match-points">{marketScore(session.results, match.camera)} / 12 分</p>}
+                <MarketRoundResult results={session.results} showAssistance={!match || match.camera} />
+              </>
+            )}
+            <button className="market-primary" onClick={match && !match.first ? handOff : openSetup}>
+              {match && !match.first ? "換玩家 2" : "回到設定"}
+            </button>
           </section>
         )}
       </div>
@@ -448,9 +490,47 @@ export default function MarketGame({ onExit }: { onExit: () => void }) {
   );
 }
 
-function Product({ id, price = false }: { id: Good; price?: boolean }) {
+function MarketRoundResult({ results, showAssistance }: {
+  results: MarketResult[];
+  showAssistance: boolean;
+}) {
+  const assisted = results.flatMap((result, index) => result.assisted ? [index + 1] : []);
+  return (
+    <>
+      <div className="market-scores">
+        {([["first", "首次答對"], ["hinted", "提示後答對"], ["revealed", "看過解答"]] as const).map(([key, label]) => (
+          <div key={key}><span>{label}</span><strong>{results.filter((result) => result.outcome === key).length} 題</strong></div>
+        ))}
+      </div>
+      {showAssistance && <p>教練代答 {assisted.length} 題{assisted.length > 0 && `（第 ${assisted.join("、")} 題）`}</p>}
+    </>
+  );
+}
+
+function MarketMatchResult({ match, results }: { match: Match; results: MarketResult[] }) {
+  const rounds = [match.first ?? [], results];
+  const [first, second] = rounds.map((items) => marketScore(items, match.camera));
+  const headline = first === second ? "雙人挑戰平手" : `玩家 ${first > second ? 1 : 2} 獲勝`;
+  return (
+    <>
+      <h1>{headline}</h1>
+      <div className="market-match-results">
+        {rounds.map((items, index) => (
+          <section key={index} aria-label={`玩家 ${index + 1} 成績`}>
+            <h2>玩家 {index + 1}</h2>
+            <p className="market-match-points">{index === 0 ? first : second} / 12 分</p>
+            <MarketRoundResult results={items} showAssistance={match.camera} />
+          </section>
+        ))}
+      </div>
+    </>
+  );
+}
+
+function Product({ id, price = false, position }: { id: Good; price?: boolean; position?: number }) {
   return (
     <span className="market-product">
+      {position && <span className="market-order" aria-label={`第 ${position} 樣`}>{position}</span>}
       <img src={assetUrl(`market/${id}.webp`)} alt="" width="418" height="418" draggable={false} />
       <strong>{goods[id].name}</strong>
       {price && <span className="market-price">{goods[id].price} 元</span>}

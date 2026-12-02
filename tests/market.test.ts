@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateMarketAnswer, marketQuestions, type MarketLevel } from "../src/lib/market.ts";
+import { evaluateMarketAnswer, marketQuestions, marketScore, type MarketLevel } from "../src/lib/market.ts";
 import { MarketCalibration, MarketHold, seatedHands, type Lift } from "../src/lib/marketMotion.ts";
 import type { PosePoint } from "../src/lib/motion.ts";
 
@@ -91,4 +91,42 @@ test("wrong answers show one hint before revealing and track the attempt that su
   });
   assert.equal(evaluateMarketAnswer(question, "left", 1).outcome, "hinted");
   assert.equal(evaluateMarketAnswer(question, "right", 1).outcome, "revealed");
+});
+
+test("the challenge uses four items and a genuine order-recall question for both players", () => {
+  for (const second of [false, true]) {
+    const [list, order, ...remaining] = marketQuestions("challenge", false, second);
+    assert.equal(list.list?.length, 4);
+    assert.equal(order.list, undefined);
+    assert.ok(order.cards.every((card) => list.list?.includes(card)));
+    const ranks = order.cards.map((card) => list.list!.indexOf(card));
+    assert.equal(order.correct, ranks[0] < ranks[1] ? "left" : "right");
+    assert.equal(remaining.length, 4);
+  }
+});
+
+test("both players see distinct, matched rounds at every difficulty and a fixed-pair switch", () => {
+  for (const level of ["easy", "standard", "advanced", "challenge"] as const) {
+    const first = marketQuestions(level);
+    const second = marketQuestions(level, false, true);
+    assert.deepEqual(first.map((item) => item.round), second.map((item) => item.round));
+    assert.equal(first.length, 6);
+    assert.notDeepEqual(first[0].list, second[0].list);
+    assert.notDeepEqual(first.map((item) => item.cards), second.map((item) => item.cards));
+    for (const questions of [first, second]) {
+      assert.deepEqual(questions[4].cards, questions[5].cards);
+      assert.notEqual(questions[4].correct, questions[5].correct);
+      assert.equal(questions[5].switchRule, true);
+    }
+  }
+});
+
+test("dual scoring rewards first and hinted answers and excludes assistance only in camera play", () => {
+  const results = [
+    { outcome: "first", assisted: false }, { outcome: "hinted", assisted: false },
+    { outcome: "first", assisted: true }, { outcome: "hinted", assisted: true },
+    { outcome: "revealed", assisted: false },
+  ] as const;
+  assert.equal(marketScore(results, true), 3);
+  assert.equal(marketScore(results, false), 6);
 });
