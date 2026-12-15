@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="看圖案找規律，坐著抬手或用鍵盤完成花園接龍。支援單人與雙人輪流。">
+  <meta name="theme-color" content="#f4f4e8">
+  <title>花園接龍｜森森騎旅</title>
+  <link rel="stylesheet" href="./garden.css">
+  <link rel="stylesheet" href="./camera.css">
+  <script src="./puzzles.js" defer></script>
+  <script src="./garden.js" defer></script>
+</head>
+<body>
+  <main class="garden-game" id="garden">
+    <header class="garden-header">
+      <a class="garden-return" href="../">返回森森騎旅</a>
+      <div class="garden-header-title">花園接龍</div>
+      <button type="button" id="fullscreen">全螢幕</button>
+    </header>
+    <div class="garden-body">
+      <section id="camera" class="garden-camera-panel" hidden>
+        <div class="garden-preview">
+          <div class="garden-video"><video id="video" muted playsinline aria-label="鏡像攝影機預覽"></video><span aria-hidden="true"></span></div>
+          <p id="camera-message" role="status"></p>
+        </div>
+        <div class="garden-calibration">
+          <h1 id="calibration-title">抬手校正</h1>
+          <p class="garden-motion-status" id="calibration-step" role="status"></p>
+          <p>讓雙肩與雙手入鏡。抬到舒服的高度即可。</p>
+          <div class="garden-actions">
+            <button class="garden-primary" data-action="camera-play" id="camera-play" disabled>校正完成後開始</button>
+            <button data-action="calibrate">重新校正</button>
+            <button data-action="setup">返回設定</button>
+          </div>
+        </div>
+      </section>
+      <div id="view"></div>
+    </div>
+  </main>
+  <noscript>請啟用 JavaScript 後再開始玩花園接龍。</noscript>
+</body>
+</html>
