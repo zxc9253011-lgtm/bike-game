@@ -41,6 +41,7 @@ import RideScene from "./components/RideScene";
 import BoxingGame from "./components/BoxingGame";
 import SwimGame from "./components/SwimGame";
 import MarketGame from "./components/MarketGame";
+import MemoryGame from "./components/MemoryGame";
 import PoseCamera, { type PlayerAnalysis } from "./components/PoseCamera";
 import GameSetup from "./components/GameSetup";
 import RaceHud from "./components/RaceHud";
@@ -147,9 +148,10 @@ export default function App() {
   const [demoCadence2, setDemoCadence2] = useState(38);
   const [cameraCadence, setCameraCadence] = useState(0);
   const [tracking, setTracking] = useState<Tracking>("demo");
-  const [exerciseMode, setExerciseMode] = useState<ExerciseMode>(() =>
-    new URLSearchParams(window.location.search).get("mode") === "market" ? "market" : "seated",
-  );
+  const [exerciseMode, setExerciseMode] = useState<ExerciseMode>(() => {
+    const mode = new URLSearchParams(window.location.search).get("mode");
+    return mode === "market" || mode === "memory" ? mode : "seated";
+  });
   const [playerCount, setPlayerCount] = useState<1 | 2>(1);
   const [raceMeters, setRaceMeters] = useState(100);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -193,7 +195,7 @@ export default function App() {
   const [toast, setToast] = useState("");
   const sceneRef = useRef<HTMLDivElement>(null);
   const returnExercise =
-    useRef<Exclude<ExerciseMode, "boxing" | "swimming" | "market">>("seated");
+    useRef<Exclude<ExerciseMode, "boxing" | "swimming" | "market" | "memory">>("seated");
   const audioRef = useRef<AudioContext | null>(null);
   const gainRef = useRef<GainNode | null>(null);
   const selected = routes.find((r) => r.id === route)!;
@@ -247,6 +249,7 @@ export default function App() {
       exerciseMode !== "boxing" &&
       exerciseMode !== "swimming" &&
       exerciseMode !== "market" &&
+      exerciseMode !== "memory" &&
       !document.fullscreenElement
     )
       sceneRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
@@ -577,23 +580,25 @@ export default function App() {
     onExerciseModeChange: (value: ExerciseMode) => {
       if (value === exerciseMode) return;
       if (
-        (value === "boxing" || value === "swimming" || value === "market") &&
-        exerciseMode !== "boxing" && exerciseMode !== "swimming" && exerciseMode !== "market"
+        (value === "boxing" || value === "swimming" || value === "market" || value === "memory") &&
+        exerciseMode !== "boxing" && exerciseMode !== "swimming" && exerciseMode !== "market" && exerciseMode !== "memory"
       )
         returnExercise.current = exerciseMode;
       changeSetup(
         () => setExerciseMode(value),
-        value === "market"
-          ? "今天去市場：坐著抬手選商品。"
-          : value === "swimming"
-            ? "雙人游泳：在鏡頭前用手掌畫圈。"
-            : value === "boxing"
-              ? "雙人拳擊：面向鏡頭出拳，雙手交叉在胸前防守。"
-              : value === "running"
-                ? "已切換原地踏步跑步；輕鬆左右交替踏步就能前進，不必抬高膝蓋。"
-                : value === "standing"
-                  ? "已切換站姿高抬膝；膝蓋抬到髖部高度才計分。"
-                  : "已切換坐姿踩踏，請坐穩椅子。",
+        value === "memory"
+          ? "圖卡記憶：翻開兩張牌找出相同圖案。"
+          : value === "market"
+            ? "今天去市場：坐著抬手選商品。"
+            : value === "swimming"
+              ? "雙人游泳：在鏡頭前用手掌畫圈。"
+              : value === "boxing"
+                ? "雙人拳擊：面向鏡頭出拳，雙手交叉在胸前防守。"
+                : value === "running"
+                  ? "已切換原地踏步跑步；輕鬆左右交替踏步就能前進，不必抬高膝蓋。"
+                  : value === "standing"
+                    ? "已切換站姿高抬膝；膝蓋抬到髖部高度才計分。"
+                    : "已切換坐姿踩踏，請坐穩椅子。",
       );
     },
     playerCount,
@@ -613,6 +618,9 @@ export default function App() {
     },
     locked: controlsLocked,
   };
+
+  if (exerciseMode === "memory")
+    return <MemoryGame onExit={() => setExerciseMode(returnExercise.current)} />;
 
   if (exerciseMode === "market")
     return <MarketGame onExit={() => setExerciseMode(returnExercise.current)} />;
