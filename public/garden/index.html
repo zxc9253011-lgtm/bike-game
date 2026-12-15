@@ -3,13 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="看圖案找規律，坐著抬手或用鍵盤完成花園接龍。支援單人與雙人輪流。">
+  <meta name="description" content="看圖案找規律，坐著抬手或用鍵盤完成花園接龍。也可練習國中教育會考歷屆試題，支援單人與雙人輪流。">
   <meta name="theme-color" content="#f4f4e8">
   <title>花園接龍｜森森騎旅</title>
   <link rel="stylesheet" href="./garden.css">
   <link rel="stylesheet" href="./camera.css">
+  <link rel="stylesheet" href="./exam.css">
   <script src="./puzzles.js" defer></script>
-  <script src="./garden.js" defer></script>
+  <script src="./exam.js" defer></script>
+  <script src="./garden.js?v=exam-1" defer></script>
 </head>
 <body>
   <main class="garden-game" id="garden">
@@ -28,6 +30,7 @@
           <h1 id="calibration-title">抬手校正</h1>
           <p class="garden-motion-status" id="calibration-step" role="status"></p>
           <p>讓雙肩與雙手入鏡。抬到舒服的高度即可。</p>
+          <p id="calibration-exam" hidden>左手移動選框，右手確認，各維持約 1 秒。</p>
           <div class="garden-actions">
             <button class="garden-primary" data-action="camera-play" id="camera-play" disabled>校正完成後開始</button>
             <button data-action="calibrate">重新校正</button>
