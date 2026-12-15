@@ -2,6 +2,7 @@
   "use strict";
 
   const { levels, tokens, questions } = window.gardenPuzzles;
+  const examQuestions = window.gardenExam.questions;
   const main = document.getElementById("garden");
   const view = document.getElementById("view");
   const panel = document.getElementById("camera");
@@ -12,6 +13,13 @@
   const maxGap = 650;
   const cover = ["sunflower", "butterfly", "watering-can", "leaf"];
   const sides = ["left", "right"];
+  const examKeys = ["1", "2", "3", "4"];
+  const examLetters = ["A", "B", "C", "D"];
+  const examMotionText = {
+    down: "左手移動選框，右手確認",
+    left: "左手移動選框，請維持一下",
+    right: "右手確認，請維持一下",
+  };
   const stepText = {
     rest: "坐在畫面中央，雙手自然放下",
     left: "在舒服的範圍內抬左手",
@@ -30,6 +38,8 @@
 
   const game = {
     screen: "setup", level: "standard", duel: false, useCamera: false, scores: [],
+    topic: new URLSearchParams(window.location.search).get("mode") === "exam" ? "exam" : "pattern",
+    examSet: 0,
     round: null, paused: false, feedbackReady: false, feedbackTimer: 0,
   };
   let connection;
@@ -62,19 +72,72 @@
   }
 
   function setupView() {
+    const exam = game.topic === "exam";
     const difficulty = Object.entries(levels).map(([key, name]) =>
       '<option value="' + key + '"' + (game.level === key ? " selected" : "") + '>' + name + '</option>').join("");
-    return '<section class="garden-setup"><div><h1>花園接龍</h1><p>看圖案怎麼重複，選出下一張。每輪 6 題，坐著就能玩。</p>' +
-      '<div class="garden-settings"><label for="play-mode">玩法<select id="play-mode">' +
+    const description = exam ? "練習國中教育會考歷屆試題。每輪 " + examQuestions(0).length +
+      " 題，答完可看解析與官方來源。" : "看圖案怎麼重複，選出下一張。每輪 6 題，坐著就能玩。";
+    return '<section class="garden-setup"><div><h1>花園接龍</h1><p>' + description + '</p>' +
+      '<div class="garden-settings"><label class="garden-topic" for="garden-topic">題庫<select id="garden-topic">' +
+      '<option value="pattern">圖案接龍</option><option value="exam"' + (exam ? " selected" : "") +
+      '>國中會考</option></select></label><label for="play-mode">玩法<select id="play-mode">' +
       '<option value="solo">單人練習</option><option value="duel"' + (game.duel ? " selected" : "") + '>雙人輪流</option></select></label>' +
-      '<label for="difficulty">難度<select id="difficulty">' + difficulty + '</select></label></div>' +
-      '<p id="duel-guide"' + (game.duel ? "" : " hidden") + '>兩人各玩一輪，同難度、不同題目。答對一題得一分，不限時。</p>' +
+      (exam ? "" : '<label for="difficulty">難度<select id="difficulty">' + difficulty + '</select></label>') +
+      '</div><p id="duel-guide"' + (game.duel ? "" : " hidden") + '>' +
+      (exam ? "兩人各答一組不同的混合科考題。答對一題得一分，不限時。"
+        : "兩人各玩一輪，同難度、不同題目。答對一題得一分，不限時。") + '</p>' +
       '<div class="garden-actions">' + button("calibrate", "攝影機抬手玩", ' class="garden-primary"') +
       button("keyboard", "使用鍵盤開始") + '</div></div>' +
       '<div class="garden-cover" aria-hidden="true">' + cover.map(art).join("") + '</div></section>';
   }
 
+  function escapeText(value) {
+    return value.replace(/[&<>"']/g, (character) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[character]);
+  }
+
+  function examView() {
+    const round = game.round;
+    const question = round.questions[round.index];
+    const choices = question.choices.map((answer, index) => {
+      const id = examKeys[index];
+      const result = round.choice ? (id === question.correct ? "correct" : round.choice === id ? "incorrect" : "") : "";
+      const selected = !round.choice && !game.paused && round.cursor === index;
+      return '<button type="button" class="garden-choice" data-exam-option="' + id +
+        '" data-selected="' + selected + '" data-answer="' + result + '" data-active="false"' +
+        (round.choice || game.paused ? " disabled" : "") +
+        '><span class="garden-side">' + examLetters[index] + '</span><span class="garden-exam-choice">' + escapeText(answer) + '</span></button>';
+    }).join("");
+    const status = game.paused ? "已暫停" : round.choice
+      ? (game.useCamera ? "放下雙手，讀完解析再抬右手。" : "看完解析再按 Enter 或下一題。")
+      : (game.useCamera ? examMotionText.down : "按 A 到 D、1 到 4，或直接點選。");
+    const nextLabel = round.index + 1 === round.questions.length ? "查看成績" : "下一題";
+    const feedback = round.choice
+      ? '<div class="garden-feedback" role="status"><strong>' + (round.choice === question.correct ? "答對了" : "來看解析") +
+        '</strong><span class="garden-exam-answer">' +
+        (round.choice === question.correct ? "" : "正解 " + examLetters[examKeys.indexOf(question.correct)] + "。") +
+        escapeText(question.explanation) +
+        '</span><a class="garden-exam-source" href="' + escapeText(question.source.url) +
+        '" target="_blank" rel="noopener noreferrer">' + escapeText(question.source.label) + ' · 官方題本與答案</a>' +
+        button("continue", nextLabel, game.paused ? " disabled" : "") + '</div>' : "";
+    return '<section class="garden-stage garden-exam"><div class="garden-statusbar"><span>' +
+      (game.duel ? "玩家 " + (player() + 1) + " · " : "") + escapeText(question.subject) +
+      '</span><span>第 ' + (round.index + 1) + ' / ' + round.questions.length + ' 題</span><span>得分 ' + round.score + '</span></div>' +
+      (question.context ? '<p class="garden-exam-prompt">' + escapeText(question.context) + '</p>' : "") +
+      '<h1>' + escapeText(question.prompt) + '</h1><div class="garden-exam-choices">' + choices + '</div>' + feedback +
+      '<p class="garden-motion-status garden-exam-controls" id="motion-status" role="status">' + status + '</p>' +
+      (game.paused ? '<div class="garden-paused" aria-hidden="true">已暫停</div>' : '') + coachControls(round) + '</section>';
+  }
+
+  function coachControls(round) {
+    return '<footer class="garden-coach" aria-label="教練控制">' + button("pause", game.paused ? "繼續" : "暫停") +
+      button("read", round.choice ? "朗讀解說" : "朗讀題目", game.paused ? " disabled" : "") +
+      (game.useCamera ? button("calibrate", "重新校正") : "") + button("setup", "結束本輪") + '</footer>';
+  }
+
   function playingView() {
+    if (game.topic === "exam") return examView();
     const round = game.round;
     const question = round.questions[round.index];
     const choices = sides.map((side, index) => {
@@ -98,9 +161,7 @@
       question.sequence.map((token) => '<li>' + tile(token) + '</li>').join("") +
       '<li class="garden-missing" aria-label="下一張待選">?</li></ol><div class="garden-choices">' + choices + '</div>' +
       feedback + (game.paused ? '<div class="garden-paused" aria-hidden="true">已暫停</div>' : '') +
-      '<footer class="garden-coach" aria-label="教練控制">' + button("pause", game.paused ? "繼續" : "暫停") +
-      button("read", round.choice ? "朗讀解說" : "朗讀題目", game.paused ? " disabled" : "") +
-      (game.useCamera ? button("calibrate", "重新校正") : "") + button("setup", "結束本輪") + '</footer></section>';
+      coachControls(round) + '</section>';
   }
 
   function handoffView() {
@@ -111,12 +172,15 @@
   }
 
   function resultsView() {
-    const title = !game.duel ? "花園接龍完成" : game.scores[0] === game.scores[1] ? "雙人挑戰平手"
+    const title = !game.duel ? (game.topic === "exam" ? "會考練習完成" : "花園接龍完成") : game.scores[0] === game.scores[1] ? "雙人挑戰平手"
       : "玩家 " + (game.scores[0] > game.scores[1] ? 1 : 2) + " 獲勝";
+    const maxScore = game.topic === "exam" ? examQuestions(0).length : questions(game.level, 0).length;
     const cards = game.scores.map((score, index) => '<section><h2>' + (game.duel ? "玩家 " + (index + 1)
-      : "本輪得分") + '</h2><strong>' + score + ' / 6 分</strong></section>').join("");
+      : "本輪得分") + '</h2><strong>' + score + ' / ' + maxScore + ' 分</strong></section>').join("");
     return '<section class="garden-result"><h1>' + title + '</h1><div class="garden-results">' + cards +
-      '</div>' + button("setup", "返回設定", ' class="garden-primary"') + '</section>';
+      '</div><div class="garden-actions">' + (!game.duel && game.topic === "exam"
+        ? button("next-exam-set", "再練另一組", ' class="garden-primary"') : "") +
+      button("setup", "返回設定") + '</div></section>';
   }
 
   function render() {
@@ -125,6 +189,7 @@
     if (game.screen === "calibrate") {
       document.getElementById("calibration-title").textContent = game.duel ? "玩家 " + (player() + 1) + " 校正" : "抬手校正";
       updateCalibration();
+      document.getElementById("calibration-exam").hidden = game.topic !== "exam";
       view.innerHTML = "";
       return;
     }
@@ -146,6 +211,10 @@
 
   function readyFeedback() {
     if (!game.round?.choice || game.paused) return;
+    if (game.topic === "exam") {
+      game.feedbackReady = true;
+      return;
+    }
     game.feedbackTimer = window.setTimeout(() => {
       game.feedbackReady = true;
       if (!game.useCamera || (!lock && releasedAt !== null)) advance(true);
@@ -158,7 +227,10 @@
 
   function startRound(useCamera) {
     if (useCamera && step !== "ready") return;
-    if (!game.round) game.round = { questions: questions(game.level, player()), index: 0, score: 0, choice: null };
+    if (!game.round) {
+      const items = game.topic === "exam" ? examQuestions(game.duel ? player() : game.examSet) : questions(game.level, player());
+      game.round = { questions: items, index: 0, score: 0, choice: null, cursor: 0 };
+    }
     game.screen = "game";
     game.useCamera = useCamera;
     game.paused = false;
@@ -171,6 +243,7 @@
   function choose(side) {
     const round = game.round;
     if (game.screen !== "game" || game.paused || !round || round.choice) return;
+    if (!(game.topic === "exam" ? examKeys : sides).includes(side)) return;
     round.choice = side;
     round.score += Number(side === round.questions[round.index].correct);
     resetHold();
@@ -188,6 +261,7 @@
     if (round.index + 1 < round.questions.length) {
       round.index++;
       round.choice = null;
+      round.cursor = 0;
     } else {
       game.scores.push(round.score);
       game.round = null;
@@ -244,12 +318,54 @@
     judge(sides[0] ? (sides[1] ? "both" : "left") : sides[1] ? "right" : "down", now);
   }
 
+  function moveExam(direction, focus = false) {
+    const round = game.round;
+    if (game.paused || !round || round.choice) return;
+    round.cursor = (round.cursor + direction + examKeys.length) % examKeys.length;
+    for (const choice of view.querySelectorAll("[data-exam-option]")) {
+      const selected = choice.dataset.examOption === examKeys[round.cursor];
+      choice.dataset.selected = String(selected);
+      if (selected && focus) choice.focus({ preventScroll: true });
+    }
+  }
+
+  function judgeExam(gesture, now) {
+    const round = game.round;
+    const valid = !lock && (round.choice ? gesture === "right" : sides.includes(gesture));
+    if (!valid) held = null;
+    else if (held !== gesture) { held = gesture; heldAt = now; }
+    const progress = held ? Math.min(1, (now - heldAt) / 1000) : 0;
+    if (held && progress === 1) {
+      const action = held;
+      resetHold();
+      if (round.choice) advance(true);
+      else if (action === "left") moveExam(1);
+      else choose(examKeys[round.cursor]);
+      return;
+    }
+    for (const choice of view.querySelectorAll("[data-exam-option]")) {
+      const active = held === "right" && choice.dataset.examOption === examKeys[round.cursor];
+      choice.dataset.active = String(active);
+      choice.style.setProperty("--hold", active ? (progress * 100) + "%" : "0%");
+    }
+    const readout = document.getElementById("motion-status");
+    const message = lock && sides.includes(gesture) ? "請先放下雙手" : round.choice
+      ? (gesture === "missing" || gesture === "both" ? motionText[gesture]
+        : gesture === "right" ? "維持右手，繼續下一題" : "讀完解析後，抬右手繼續。")
+      : (examMotionText[gesture] ?? motionText[gesture]);
+    if (readout && readout.textContent !== message) readout.textContent = message;
+  }
+
   function judge(gesture, now) {
     if (game.screen !== "game" || game.paused) return;
     if (gesture === "down") {
       releasedAt ??= now;
       if (now - releasedAt >= 140) lock = false;
     } else releasedAt = null;
+    if (game.topic === "exam") {
+      judgeExam(gesture, now);
+      return;
+    }
     if (game.round.choice) {
       if (game.feedbackReady && !lock && releasedAt !== null) advance(true);
       return;
@@ -427,14 +543,28 @@
   function speak() {
     if (!game.round || game.paused || typeof SpeechSynthesisUtterance === "undefined") return;
     const question = game.round.questions[game.round.index];
-    const list = question.sequence.map((token) => tokens[token].name).join("、");
-    const words = game.round.choice ? question.explanation : list + "。接下來是哪一張？左邊是" +
-      tokens[question.choices[0]].name + "，右邊是" + tokens[question.choices[1]].name + "。";
+    let words = question.explanation;
+    if (!game.round.choice && game.topic === "exam") {
+      words = [question.context, question.prompt, ...question.choices.map((item, index) =>
+        "選項 " + (index + 1) + "。" + item)].filter(Boolean).join("。");
+    } else if (!game.round.choice) {
+      const list = question.sequence.map((token) => tokens[token].name).join("、");
+      words = list + "。接下來是哪一張？左邊是" +
+        tokens[question.choices[0]].name + "，右邊是" + tokens[question.choices[1]].name + "。";
+    }
     const line = new SpeechSynthesisUtterance(words);
     line.lang = "zh-TW";
     line.rate = 0.9;
     stopSpeech();
     window.speechSynthesis?.speak(line);
+  }
+
+  function nextExamSet() {
+    if (game.screen !== "done" || game.topic !== "exam" || game.duel) return;
+    game.examSet = 1 - game.examSet;
+    game.scores = [];
+    if (game.useCamera) void beginCalibration();
+    else startRound(false);
   }
 
   function resetGame() {
@@ -460,14 +590,21 @@
   main.addEventListener("click", (event) => {
     const target = event.target.closest("button");
     if (!target || target.disabled) return;
-    if (target.dataset.side) { choose(target.dataset.side); return; }
+    const option = target.dataset.side ?? target.dataset.examOption;
+    if (option) { choose(option); return; }
     const actions = {
       calibrate: beginCalibration, "camera-play": () => startRound(true), keyboard: () => startRound(false),
-      setup: resetGame, continue: () => advance(false), pause, read: speak,
+      setup: resetGame, continue: () => advance(false), "next-exam-set": nextExamSet, pause, read: speak,
     };
     actions[target.dataset.action]?.();
   });
   main.addEventListener("change", (event) => {
+    if (event.target.id === "garden-topic") {
+      game.topic = event.target.value === "exam" ? "exam" : "pattern";
+      render();
+      document.getElementById("garden-topic").focus();
+      return;
+    }
     if (event.target.id === "play-mode") {
       game.duel = event.target.value === "duel";
       document.getElementById("duel-guide").hidden = !game.duel;
@@ -492,6 +629,23 @@
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { main.classList.remove("garden-expanded"); syncFullscreen(); }
     if (game.screen !== "game" || event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (game.topic === "exam") {
+      const round = game.round;
+      if (game.paused || !round || event.target instanceof HTMLSelectElement) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        moveExam(event.key === "ArrowLeft" ? -1 : 1, event.target.matches?.("[data-exam-option]"));
+      } else if (examKeys.includes(event.key) || examLetters.includes(event.key.toUpperCase())) {
+        event.preventDefault();
+        choose(examKeys.includes(event.key) ? event.key : examKeys[examLetters.indexOf(event.key.toUpperCase())]);
+      } else if (event.key === "Enter" && (!event.target.matches?.("button, a") ||
+        event.target.matches?.("[data-exam-option]"))) {
+        event.preventDefault();
+        if (round.choice) advance(false);
+        else choose(examKeys[round.cursor]);
+      }
+      return;
+    }
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       choose(event.key === "ArrowLeft" ? "left" : "right");
