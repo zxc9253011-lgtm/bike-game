@@ -1,84 +1,81 @@
 (() => {
-const GARDEN_LEVELS = { easy: "入門", standard: "標準", challenge: "挑戰" };
+  "use strict";
 
-const gardenTokens = {
-  sunflower: { name: "向日葵" },
-  tulip: { name: "鬱金香" },
-  butterfly: { name: "蝴蝶" },
-  "watering-can": { name: "澆水壺" },
-  leaf: { name: "葉子" },
-  ladybug: { name: "瓢蟲" },
-};
+  const levels = { easy: "入門", standard: "標準", challenge: "挑戰" };
+  const tokens = {
+    sunflower: { name: "向日葵" },
+    tulip: { name: "鬱金香" },
+    butterfly: { name: "蝴蝶" },
+    "watering-can": { name: "澆水壺" },
+    leaf: { name: "楓葉" },
+    ladybug: { name: "瓢蟲" },
+  };
 
-const palettes = [
-  [
-    ["sunflower", "tulip", "butterfly"],
-    ["leaf", "watering-can", "ladybug"],
-    ["ladybug", "butterfly", "sunflower"],
-    ["tulip", "leaf", "watering-can"],
-    ["butterfly", "sunflower", "leaf"],
-    ["watering-can", "ladybug", "tulip"],
-  ],
-  [
-    ["tulip", "butterfly", "leaf"],
-    ["butterfly", "leaf", "watering-can"],
-    ["leaf", "ladybug", "tulip"],
-    ["ladybug", "watering-can", "sunflower"],
-    ["watering-can", "sunflower", "butterfly"],
-    ["sunflower", "ladybug", "tulip"],
-  ],
-];
+  // Each puzzle shows two complete copies of the motif, followed by
+  // any partial copy. The motifs have no shorter repeating period.
+  const patterns = {
+    easy: [{ motif: [0, 1], extra: 0 }, { motif: [0, 1], extra: 1 }],
+    standard: [
+      { motif: [0, 0, 1], extra: 0 },
+      { motif: [0, 1, 2], extra: 2 },
+      { motif: [0, 1, 1], extra: 1 },
+      { motif: [0, 0, 1], extra: 2 },
+      { motif: [0, 1, 2], extra: 1 },
+      { motif: [0, 1, 1], extra: 0 },
+    ],
+    challenge: [
+      { motif: [0, 1, 0, 2], extra: 1 },
+      { motif: [0, 0, 1, 1], extra: 0 },
+      { motif: [0, 1, 1, 2], extra: 1 },
+      { motif: [0, 1, 2, 1], extra: 0 },
+      { motif: [0, 1, 1, 0], extra: 1 },
+      { motif: [0, 0, 1, 2], extra: 0 },
+    ],
+  };
 
-// The two players use the same structures but different pictures. Each
-// sequence shows two full repetitions before the final partial repetition.
-const patterns = {
-  easy: [
-    { motif: [0, 1], extra: 0 },
-    { motif: [0, 1], extra: 1 },
-    { motif: [0, 1], extra: 0 },
-    { motif: [0, 1], extra: 1 },
-    { motif: [0, 1], extra: 0 },
-    { motif: [0, 1], extra: 1 },
-  ],
-  standard: [
-    { motif: [0, 0, 1], extra: 0 },
-    { motif: [0, 1, 2], extra: 2 },
-    { motif: [0, 1, 1], extra: 1 },
-    { motif: [0, 0, 1], extra: 2 },
-    { motif: [0, 1, 2], extra: 1 },
-    { motif: [0, 1, 1], extra: 0 },
-  ],
-  challenge: [
-    { motif: [0, 1, 0, 2], extra: 1 },
-    { motif: [0, 0, 1, 1], extra: 0 },
-    { motif: [0, 1, 1, 2], extra: 1 },
-    { motif: [0, 1, 2, 1], extra: 0 },
-    { motif: [0, 1, 1, 0], extra: 1 },
-    { motif: [0, 0, 1, 2], extra: 0 },
-  ],
-};
+  const { drawRound, roundSize } = window.gardenDraw;
+  const pictures = Object.keys(tokens);
+  const palettes = pictures.flatMap((first) =>
+    pictures.filter((second) => second !== first).flatMap((second) =>
+      pictures.filter((third) => third !== first && third !== second)
+        .map((third) => [first, second, third])));
+  const banks = new Map();
 
-const firstPlayerSides = ["left", "right", "right", "left", "right", "left"];
+  function bankFor(level) {
+    if (banks.has(level)) return banks.get(level);
+    const bank = new Map();
+    for (const { motif: slots, extra } of patterns[level]) {
+      for (const palette of palettes) {
+        const motif = slots.map((slot) => palette[slot]);
+        const sequence = [...motif, ...motif, ...motif.slice(0, extra)];
+        const id = sequence.join(",");
+        if (bank.has(id)) continue;
+        const answer = motif[extra];
+        const distractor = answer === palette[0] ? palette[1] : palette[0];
+        const group = motif.map((token) => tokens[token].name).join("、");
+        bank.set(id, {
+          id, sequence, answer, distractor,
+          explanation: "「" + group + "」一組一組重複，下一張是" + tokens[answer].name + "。",
+        });
+      }
+    }
+    const items = [...bank.values()];
+    banks.set(level, items);
+    return items;
+  }
 
-function gardenQuestions(level, player = 0) {
-  return patterns[level].map(({ motif: slots, extra }, index) => {
-    const palette = palettes[player][index];
-    const motif = slots.map((slot) => palette[slot]);
-    const sequence = [...motif, ...motif, ...motif.slice(0, extra)];
-    const answer = motif[extra];
-    const distractor = answer === palette[0] ? palette[1] : palette[0];
-    const firstSide = firstPlayerSides[index];
-    const correct = player === 0 ? firstSide : firstSide === "left" ? "right" : "left";
-    const group = motif.map((token) => gardenTokens[token].name).join("、");
+  function questions(level, excluded = []) {
+    const sides = Array.from({ length: roundSize }, (_, index) => index % 2 ? "right" : "left");
+    for (let index = sides.length - 1; index > 0; index--) {
+      const swap = Math.floor(Math.random() * (index + 1));
+      [sides[index], sides[swap]] = [sides[swap], sides[index]];
+    }
+    return drawRound("pattern:" + level, bankFor(level), excluded).map(({ answer, distractor, ...question }, index) => ({
+      ...question,
+      choices: sides[index] === "left" ? [answer, distractor] : [distractor, answer],
+      correct: sides[index],
+    }));
+  }
 
-    return {
-      sequence,
-      choices: correct === "left" ? [answer, distractor] : [distractor, answer],
-      correct,
-      explanation: `「${group}」一組一組重複，下一張是${gardenTokens[answer].name}。`,
-    };
-  });
-}
-
-window.gardenPuzzles = { levels: GARDEN_LEVELS, tokens: gardenTokens, questions: gardenQuestions };
+  window.gardenPuzzles = { levels, tokens, questions };
 })();

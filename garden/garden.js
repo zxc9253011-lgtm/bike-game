@@ -3,6 +3,7 @@
 
   const { levels, tokens, questions } = window.gardenPuzzles;
   const examQuestions = window.gardenExam.questions;
+  const { roundSize } = window.gardenDraw;
   const main = document.getElementById("garden");
   const view = document.getElementById("view");
   const panel = document.getElementById("camera");
@@ -39,7 +40,7 @@
   const game = {
     screen: "setup", level: "standard", duel: false, useCamera: false, scores: [],
     topic: new URLSearchParams(window.location.search).get("mode") === "exam" ? "exam" : "pattern",
-    examSet: 0,
+    dealt: [],
     round: null, paused: false, feedbackReady: false, feedbackTimer: 0,
   };
   let connection;
@@ -75,8 +76,8 @@
     const exam = game.topic === "exam";
     const difficulty = Object.entries(levels).map(([key, name]) =>
       '<option value="' + key + '"' + (game.level === key ? " selected" : "") + '>' + name + '</option>').join("");
-    const description = exam ? "練習國中教育會考歷屆試題。每輪 " + examQuestions(0).length +
-      " 題，答完可看解析與官方來源。" : "看圖案怎麼重複，選出下一張。每輪 6 題，坐著就能玩。";
+    const description = exam ? "練習國中教育會考歷屆試題。每輪 " + roundSize +
+      " 題，每輪重抽。答完可看解析與官方來源。" : "看圖案怎麼重複，選出下一張。每輪 6 題，坐著就能玩。";
     return '<section class="garden-setup"><div><h1>花園接龍</h1><p>' + description + '</p>' +
       '<div class="garden-settings"><label class="garden-topic" for="garden-topic">題庫<select id="garden-topic">' +
       '<option value="pattern">圖案接龍</option><option value="exam"' + (exam ? " selected" : "") +
@@ -174,12 +175,11 @@
   function resultsView() {
     const title = !game.duel ? (game.topic === "exam" ? "會考練習完成" : "花園接龍完成") : game.scores[0] === game.scores[1] ? "雙人挑戰平手"
       : "玩家 " + (game.scores[0] > game.scores[1] ? 1 : 2) + " 獲勝";
-    const maxScore = game.topic === "exam" ? examQuestions(0).length : questions(game.level, 0).length;
     const cards = game.scores.map((score, index) => '<section><h2>' + (game.duel ? "玩家 " + (index + 1)
-      : "本輪得分") + '</h2><strong>' + score + ' / ' + maxScore + ' 分</strong></section>').join("");
+      : "本輪得分") + '</h2><strong>' + score + ' / ' + roundSize + ' 分</strong></section>').join("");
     return '<section class="garden-result"><h1>' + title + '</h1><div class="garden-results">' + cards +
       '</div><div class="garden-actions">' + (!game.duel && game.topic === "exam"
-        ? button("next-exam-set", "再練另一組", ' class="garden-primary"') : "") +
+        ? button("next-exam-set", "再抽一組", ' class="garden-primary"') : "") +
       button("setup", "返回設定") + '</div></section>';
   }
 
@@ -228,7 +228,8 @@
   function startRound(useCamera) {
     if (useCamera && step !== "ready") return;
     if (!game.round) {
-      const items = game.topic === "exam" ? examQuestions(game.duel ? player() : game.examSet) : questions(game.level, player());
+      const items = game.topic === "exam" ? examQuestions(game.dealt) : questions(game.level, game.dealt);
+      game.dealt.push(...items.map(({ id }) => id));
       game.round = { questions: items, index: 0, score: 0, choice: null, cursor: 0 };
     }
     game.screen = "game";
@@ -561,7 +562,7 @@
 
   function nextExamSet() {
     if (game.screen !== "done" || game.topic !== "exam" || game.duel) return;
-    game.examSet = 1 - game.examSet;
+    game.dealt = [];
     game.scores = [];
     if (game.useCamera) void beginCalibration();
     else startRound(false);
@@ -575,6 +576,7 @@
     game.paused = false;
     game.round = null;
     game.scores = [];
+    game.dealt = [];
     render();
   }
 
